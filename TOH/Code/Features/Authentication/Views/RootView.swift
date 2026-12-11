@@ -33,6 +33,12 @@ struct RootView: View {
         .onAppear {
             userSession.updateAuthStatus()
         }
+        // Keep SwiftUI presentation consistent with Info.plist, including
+        // sheets and screens that rely on the app's existing light cards.
+        .preferredColorScheme(.light)
+        .modifier(AppUpdateReminderModifier())
+        .task { await RewardedAdManager.shared.refreshConsent() }
+        .task { await CastlePremiumAccess.shared.refresh() }
         
     }
 }

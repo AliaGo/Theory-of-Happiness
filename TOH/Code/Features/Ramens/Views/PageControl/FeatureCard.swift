@@ -13,7 +13,7 @@ struct FeatureCard: View {
 
 
     var body: some View {
-        AsyncImage(url: URL(string: ramen.imageURL[0])) { image in
+        AsyncImage(url: ramen.coverPhotoURL) { image in
             image.resizable()
         } placeholder: {
             Color.black

@@ -30,6 +30,17 @@ final class HomepageViewModel: ObservableObject {
         user?.samuraiClan?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
     }
 
+    var needsNickname: Bool {
+        guard let user else { return false }
+        return user.userNickname?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
+    }
+
+    func saveNickname(_ nickname: String) async throws {
+        let auth = try AuthenticationManager.shared.getAuthenticatedUser()
+        try await UserManager.shared.updateUserNickname(userId: auth.uid, userNickname: nickname)
+        try await loadCurrentUser()
+    }
+
     func chooseSamuraiClan(_ clan: SamuraiClan) async throws {
         let authDataResult = try AuthenticationManager.shared.getAuthenticatedUser()
         try await UserManager.shared.chooseSamuraiClan(userId: authDataResult.uid, clan: clan)

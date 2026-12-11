@@ -13,6 +13,8 @@ import FirebaseFirestore
 final class CardViewModel: ObservableObject {
     
     @Published var cards = [Card]()
+    @Published private(set) var isLoading = false
+    @Published private(set) var errorMessage: String?
     
     private var db = Firestore.firestore()
     
@@ -32,9 +34,12 @@ final class CardViewModel: ObservableObject {
         self.cards = try await db.collection("cards").getDocuments(as: Card.self)
     }
     
-    func loadCards(for type: String) async throws{
+    func loadCards(for type: String) async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
         do {
-            print("start")
             let snapshot = try await db.collection("cards").getDocuments()
 
             let fetchedCards = snapshot.documents.compactMap { document in
@@ -46,11 +51,11 @@ final class CardViewModel: ObservableObject {
                 }
             }
 
-            print(fetchedCards[3])
             // 根據 type 進行過濾
             self.cards = fetchedCards.filter { $0.type == type }
-            print(cards.count)
         } catch {
+            cards = []
+            errorMessage = "請確認網路連線後再試一次。"
             print("❌ 載入 \(type) 卡片失敗：\(error)")
         }
     }

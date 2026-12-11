@@ -1,0 +1,5 @@
+// 加在 match /databases/{database}/documents { ... } 之內
+// 此集合僅供管理員讀取；正式用戶無法讀取。
+match /castles_test_continued/{castleId} {
+  allow read, write: if request.auth != null && isAdmin(request.auth.uid);
+}

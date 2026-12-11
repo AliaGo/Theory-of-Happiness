@@ -34,7 +34,14 @@ struct PhotoDiaryCell: View {
             .transition(.fade)
             .onTapGesture(perform: onTap)
 
-            Text(photo.location ?? "未知地點").font(.headline)
+            if let title = photo.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+                Text(title).font(.headline)
+            }
+            if let location = photo.location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty {
+                Label(location, systemImage: "mappin.and.ellipse")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             Text(photo.formattedDate).font(.caption).foregroundColor(.gray)
             if let desc = photo.description, !desc.isEmpty {
                 Text(desc).font(.body)

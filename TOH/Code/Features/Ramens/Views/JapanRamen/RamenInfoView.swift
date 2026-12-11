@@ -23,12 +23,22 @@ struct RamenInfoView: View {
             .frame(height: 300)
              */
             
-            AsyncImage(url: URL(string: ramen.imageURL[0])) { image in
-                image.resizable()
-            } placeholder: {
-                Color.black
+            AsyncImage(url: ramen.coverPhotoURL) { phase in
+                if let image = phase.image {
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.2))
+                        .overlay {
+                            Image(systemName: "photo")
+                                .foregroundStyle(.secondary)
+                        }
+                }
             }
             .frame(height: 250)
+            .clipped()
                 
             
             VStack(alignment: .leading) {
@@ -66,10 +76,14 @@ struct RamenInfoView: View {
                     Text("獲選百名店經歷：")
                         .font(.subheadline)
                     
-                    HStack {
-                        ForEach(ramen.year, id:\.self){ year in
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.fixed(50), spacing: 8), count: 5),
+                        alignment: .leading,
+                        spacing: 8
+                    ) {
+                        ForEach(ramen.year, id: \.self) { year in
                             Circle()
-                                .frame(height:50)
+                                .frame(width: 50, height: 50)
                                 .overlay(
                                     Text("百名店"+"\n"+String(year))
                                         .foregroundStyle(.white)
@@ -83,7 +97,12 @@ struct RamenInfoView: View {
                 }.padding(.top,5)
                 
             
-                Link("click to see more in 食べログ", destination: URL(string: ramen.url)!)
+                RamenVisitInformation(ramen: ramen)
+
+                if let url = URL(string: ramen.url) {
+                    Link("查看食べログ店家頁面", destination: url)
+                        .font(.subheadline.weight(.semibold))
+                }
                 /*
                 HStack {
                     ForEach(ramen.tag, id:\.self){ tag in
@@ -136,6 +155,95 @@ struct RamenInfoView: View {
         .navigationBarTitleDisplayMode(.inline)
         
     }
+}
+
+// Presentation only: saved schedules do not represent a live opening status.
+struct RamenVisitInformation: View {
+    let ramen: Ramen
+
+    private var hours: String? {
+        if let text = ramenDetailText(ramen.businessHours?.text) { return text }
+        let services = (ramen.businessHours?.services ?? []).compactMap { service -> String? in
+            let parts = [ramenDetailText(service.days), ramenDetailText(service.time),
+                         ramenDetailText(service.lastOrder).map { "最後點餐：\($0)" }].compactMap { $0 }
+            return parts.isEmpty ? nil : parts.joined(separator: "\n")
+        }
+        let notices = (ramen.businessHours?.notices ?? []).compactMap { ramenDetailText($0) }
+        if !services.isEmpty {
+            return (services + notices).joined(separator: "\n\n")
+        }
+        return ramenDetailText(([ramenDetailText(ramen.open)].compactMap { $0 } + notices).joined(separator: "\n\n"))
+    }
+
+    private var seats: String? {
+        ramen.seats.map { "\($0) 席" } ?? ramenDetailText(ramen.seatsText)
+    }
+
+    var body: some View {
+        RamenDetailSection(title: "營業與座位", icon: "clock") {
+            if let hours {
+                RamenDetailTextRow(title: "營業日與時間", value: hours)
+            } else {
+                Text("尚無營業時間資料，請查看店家網站。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            if let closed = ramenDetailText(ramen.closedDays) {
+                Divider()
+                RamenDetailTextRow(title: "定休日", value: closed)
+            }
+            if let seats {
+                Divider()
+                RamenDetailTextRow(title: "座位數", value: seats)
+            }
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+struct RamenDetailSection<Content: View>: View {
+    let title: String
+    let icon: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(title, systemImage: icon)
+                .font(.headline)
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+struct RamenDetailTextRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.subheadline)
+                .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+    }
+}
+
+func ramenDetailText(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    let cleaned = raw.components(separatedBy: .newlines)
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+        .joined(separator: "\n")
+    guard !["", "-", "—", "N/A", "null"].contains(cleaned) else { return nil }
+    return cleaned
 }
 
 struct AverageStarsView: View {

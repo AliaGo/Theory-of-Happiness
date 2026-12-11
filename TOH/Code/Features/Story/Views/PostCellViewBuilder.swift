@@ -100,7 +100,7 @@ struct PostBlockView: View {
         // MARK: Comments Sheet
 
         .sheet(isPresented: $showComments) {
-            CommentListView(postId: post.id)
+            CommentListView(post: post)
                 .presentationDetents([.medium])
         }
     }

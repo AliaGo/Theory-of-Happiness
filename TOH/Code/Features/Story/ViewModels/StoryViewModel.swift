@@ -307,18 +307,28 @@ final class StoryViewModel: ObservableObject {
         guard let user else { return }
         
         Task {
-            try await UserManager.shared.updateStamps(userId: user.userId)
-            
-            alertMsg = "恭喜獲得\(castleName)印章"
-            // 更新印章邏輯
-            showResultDialog = true
-            
-            // 追蹤發出去幾個印章
-            Analytics.logEvent("stamp_earned", parameters: [
-                "stamp_name": castleName,
-                "user_id": user.userId
-            ])
-            
+            do {
+                try await UserManager.shared.updateStamps(userId: user.userId)
+                alertMsg = "恭喜獲得\(castleName)印章"
+                showResultDialog = true
+
+                Analytics.logEvent("stamp_earned", parameters: [
+                    "stamp_name": castleName,
+                    "user_id": user.userId
+                ])
+
+                // 戰報是補充體驗；寫入失敗不能影響既有的印章獎勵。
+                do {
+                    try await BattleReportManager.shared.createStampReport(
+                        userId: user.userId,
+                        castleName: castleName
+                    )
+                } catch {
+                    print("❌ 印章戰報建立失敗：\(error)")
+                }
+            } catch {
+                print("❌ 印章獎勵更新失敗：\(error)")
+            }
         }
         
     }

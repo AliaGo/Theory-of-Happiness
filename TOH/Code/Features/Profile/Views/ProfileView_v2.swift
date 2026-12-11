@@ -4,6 +4,7 @@ import FirebaseFirestore
 enum ProfileRoute: Hashable {
     case guide
     case pointShop
+    case equipment
     case leaderboard
 }
 
@@ -14,6 +15,7 @@ struct ProfileView_v2: View {
     @State private var showPhotoSheet = false
     @State private var showRamenSheet = false
     @State private var showCastleSheet = false
+    @State private var showClanPicker = false
 
     private let columns = [
         GridItem(.flexible()),
@@ -70,6 +72,8 @@ struct ProfileView_v2: View {
                     GuideView()
                 case .pointShop:
                     PointShopView()
+                case .equipment:
+                    MyEquipmentScreen()
                 case .leaderboard:
                     CastleLeaderboardView(user: viewModel.user)
                 }
@@ -88,12 +92,23 @@ struct ProfileView_v2: View {
                 }
             }
         }
+        .sheet(isPresented: $showClanPicker) {
+            NavigationStack {
+                ClanSelectionSheet(currentClanName: viewModel.user?.samuraiClan, isChangingClan: true) { clan in
+                    try await viewModel.chooseSamuraiClan(clan)
+                    showClanPicker = false
+                }
+            }
+        }
         .task {
             try? await viewModel.loadCurrentUser()
             try? await viewModel.getCollectedStamps()
             await viewModel.loadCastleVisits()
             await viewModel.loadCastleRank()
             try? await viewModel.loadPostCounts(userId: viewModel.user?.userId ?? "")
+        }
+        .onAppear {
+            Task { try? await viewModel.loadCurrentUser() }
         }
     }
 
@@ -116,6 +131,20 @@ struct ProfileView_v2: View {
 
                 Divider()
 
+                Button {
+                    showClanPicker = true
+                } label: {
+                    InfoRow(
+                        icon: "arrow.triangle.2.circlepath",
+                        title: "重新選擇家族",
+                        detail: viewModel.user?.samuraiClan ?? "尚未選擇"
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(viewModel.user == nil)
+
+                Divider()
+
                 NavigationLink(value: ProfileRoute.guide) {
                     InfoRow(
                         icon: "questionmark.circle",
@@ -130,6 +159,15 @@ struct ProfileView_v2: View {
                         icon: "cart.fill",
                         title: "點數商店",
                         detail: "\(viewModel.user?.points ?? 0) 點"
+                    )
+                }
+
+                Divider()
+
+                NavigationLink(value: ProfileRoute.equipment) {
+                    InfoRow(
+                        icon: "shield.lefthalf.filled",
+                        title: "我的裝備"
                     )
                 }
             }
@@ -202,11 +240,14 @@ private final class CastleLeaderboardViewModel: ObservableObject {
             })
             let unsorted: [(id: String, count: Int, nickname: String, kamonName: String)] = counts.map { pair in
                 let profile = profilesByUserId[pair.key]
+                let verifiedKamon = SamuraiClan.all.first {
+                    $0.name == profile?.samuraiClan && $0.kamonName == profile?.kamonName
+                }?.kamonName ?? ""
                 return (
                     id: pair.key,
                     count: pair.value,
                     nickname: profile?.nickname ?? "攻城者",
-                    kamonName: profile?.kamonName ?? ""
+                    kamonName: verifiedKamon
                 )
             }
             let sorted = unsorted
@@ -329,7 +370,6 @@ private struct CastleLeaderboardView: View {
         return VStack(spacing: 6) {
             ZStack(alignment: .topTrailing) {
                 LeaderboardAvatar(
-                    seed: entry?.id ?? "podium-\(index)",
                     kamonName: entry?.kamonName,
                     size: 42
                 )
@@ -380,7 +420,7 @@ private struct CastleLeaderboardView: View {
                 ForEach(topEntries) { entry in
                     HStack(spacing: 12) {
                         Text("#\(entry.rank)").font(.headline.monospacedDigit()).frame(width: 42, alignment: .leading).foregroundStyle(entry.id == viewModel.currentUserId ? Color("MyGreen1") : .secondary)
-                        LeaderboardAvatar(seed: entry.id, kamonName: entry.kamonName, size: 34)
+                        LeaderboardAvatar(kamonName: entry.kamonName, size: 34)
                         Text(entry.nickname).fontWeight(entry.id == viewModel.currentUserId ? .bold : .regular)
                         Spacer()
                         Text("\(entry.count) / 100").font(.subheadline.bold()).monospacedDigit()
@@ -441,27 +481,18 @@ private struct CastleLeaderboardView: View {
 }
 
 private struct LeaderboardAvatar: View {
-    let seed: String
     let kamonName: String?
     let size: CGFloat
 
     var body: some View {
-        KamonAvatar(seed: seed, preferredAssetName: kamonName, size: size)
+        KamonAvatar(preferredAssetName: kamonName, size: size)
     }
 }
 
-/// 沒有個人照片時顯示。以使用者 ID 決定樣式，讓每位攻城者保有固定家紋。
+/// 只顯示經確認的家紋；缺少資料時使用中性頭像。
 private struct KamonAvatar: View {
-    let seed: String
     let preferredAssetName: String?
     let size: CGFloat
-
-    private var variant: Int {
-        guard let preferredAssetName, let index = assetNames.firstIndex(of: preferredAssetName) else {
-            return seed.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % assetNames.count }
-        }
-        return index
-    }
 
     private let assetNames = [
         "kamon_akechi",
@@ -480,12 +511,21 @@ private struct KamonAvatar: View {
         ZStack {
             Circle().fill(Color.white)
             Circle().stroke(Color.black.opacity(0.7), lineWidth: max(1, size * 0.045))
-            Image(assetNames[variant])
-                .resizable()
-                .renderingMode(.template)
-                .scaledToFit()
-                .foregroundStyle(ink)
-                .frame(width: size * 0.62, height: size * 0.62)
+            if let preferredAssetName, assetNames.contains(preferredAssetName) {
+                Image(preferredAssetName)
+                    .resizable()
+                    .renderingMode(.template)
+                    .scaledToFit()
+                    .foregroundStyle(ink)
+                    .frame(width: size * 0.62, height: size * 0.62)
+            } else {
+                Image(systemName: "person.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(ink)
+                    .frame(width: size * 0.52, height: size * 0.52)
+                    .accessibilityLabel("尚未設定家紋")
+            }
         }
         .frame(width: size, height: size)
     }

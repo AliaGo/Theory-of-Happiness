@@ -293,8 +293,19 @@ final class PostManager {
     // 獲取城堡印章並將城堡資料新增到使用者的 collectedStamps
     private func getCastleDigitalStamp(post: Post) async throws -> (Int, String?) {
         let snapshot = try await castlesCollection.getDocuments()
-        
-        for document in snapshot.documents {
+        var documents = snapshot.documents
+        let premium = await MainActor.run { CastlePremiumAccess.shared.isPremium }
+        if premium {
+            do {
+                let continued = try await Firestore.firestore().collection("continued_castles").getDocuments()
+                documents.append(contentsOf: continued.documents.filter { $0.data()["isPublished"] as? Bool != false })
+            } catch {
+                // Keep stamp matching for the original castles available if the new collection is unavailable.
+                print("續百名城印章資料讀取失敗：\(error.localizedDescription)")
+            }
+        }
+
+        for document in documents {
             if let castleCoordinates = document["coordinates"] as? [String: Double],
                let latitude = castleCoordinates["latitude"],
                let longitude = castleCoordinates["longitude"] {
@@ -419,9 +430,9 @@ final class PostManager {
     }
     
     // 按讚功能
-    func toggleLike(postId: String, userId: String, completion: ((Error?) -> Void)? = nil) {
+    func toggleLike(post: Post, userId: String, actorName: String, completion: ((Error?) -> Void)? = nil) {
 
-        let postRef = postDocument(postId: postId)
+        let postRef = postDocument(postId: post.id)
 
         Firestore.firestore().runTransaction({ transaction, errorPointer in
 
@@ -452,15 +463,30 @@ final class PostManager {
                 "likeCount": likeCount
             ], forDocument: postRef)
 
-            return nil
+            // 只在「新按讚」時建立戰報；取消讚不會產生通知。
+            return !isLiked
 
-        }, completion: { _, error in
+        }, completion: { result, error in
             completion?(error)
+            let didLike = (result as? Bool) ?? ((result as? NSNumber)?.boolValue ?? false)
+            guard error == nil, didLike else { return }
+            Task {
+                do {
+                    try await BattleReportManager.shared.createLikeReport(
+                        post: post,
+                        actorId: userId,
+                        actorName: actorName
+                    )
+                } catch {
+                    print("❌ 建立按讚戰報失敗：\(error)")
+                }
+            }
         })
     }
     
     // 留言功能
-    func addComment(postId: String, userId: String, userNickname: String?, text: String) {
+    func addComment(post: Post, userId: String, userNickname: String?, text: String) {
+        let postId = post.id
         let commentRef = postDocument(postId: postId).collection("comments").document()
         
         let commentData: [String: Any] = [
@@ -480,6 +506,18 @@ final class PostManager {
                 postDoc.updateData([
                     "commentCount": FieldValue.increment(Int64(1))
                 ])
+
+                Task {
+                    do {
+                        try await BattleReportManager.shared.createCommentReport(
+                            post: post,
+                            actorId: userId,
+                            actorName: userNickname ?? "匿名"
+                        )
+                    } catch {
+                        print("❌ 建立留言戰報失敗：\(error)")
+                    }
+                }
 
             }
         }

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "issueId": "2026-12-14",
+  "title": "百名城雙週報｜版型示例",
+  "intro": "這是測試資料。匯入正式環境前，請替換為本期已查證的內容。",
+  "coverageStart": "2026-09-14",
+  "coverageEnd": "2026-12-14",
+  "featuredArticleId": "example-main",
+  "articles": [
+    {
+      "id": "example-main",
+      "edition": "main",
+      "castleNumber": 59,
+      "castleName": "姫路城",
+      "category": "參觀資訊",
+      "title": "百名城文章版型示例",
+      "paragraphs": ["本段用來測試文章排版。"],
+      "visitTip": "本欄用來放查證後的攻城提醒。",
+      "sources": [{"label": "來源連結示例", "url": "https://example.com/"}]
+    },
+    {
+      "id": "example-sequel",
+      "edition": "sequel",
+      "castleNumber": 101,
+      "castleName": "志苔館",
+      "category": "城堡活動",
+      "title": "續百名城文章版型示例",
+      "paragraphs": ["本段用來測試續百名城的分頁。"],
+      "sources": [{"label": "來源連結示例", "url": "https://example.com/"}]
+    }
+  ]
+}

@@ -26,6 +26,10 @@ struct DBUser: Codable {
     let samuraiClan: String?
     let kamonName: String?
     let onboardingComplete: Bool?
+    let equippedTitle: String?
+    let equippedKamonFrame: String?
+    let equippedJournalCover: String?
+    let equippedMapPin: String?
     
     init(auth: AuthDataResultModel) {
         self.userId = auth.uid
@@ -43,6 +47,10 @@ struct DBUser: Codable {
         self.samuraiClan = nil
         self.kamonName = nil
         self.onboardingComplete = nil
+        self.equippedTitle = nil
+        self.equippedKamonFrame = nil
+        self.equippedJournalCover = nil
+        self.equippedMapPin = nil
     }
     
     init(
@@ -60,7 +68,11 @@ struct DBUser: Codable {
         ranking: Int? = nil,
         samuraiClan: String? = nil,
         kamonName: String? = nil,
-        onboardingComplete: Bool? = nil
+        onboardingComplete: Bool? = nil,
+        equippedTitle: String? = nil,
+        equippedKamonFrame: String? = nil,
+        equippedJournalCover: String? = nil,
+        equippedMapPin: String? = nil
     ) {
         self.userId = userId
         self.userNickname = userNickname
@@ -77,6 +89,10 @@ struct DBUser: Codable {
         self.samuraiClan = samuraiClan
         self.kamonName = kamonName
         self.onboardingComplete = onboardingComplete
+        self.equippedTitle = equippedTitle
+        self.equippedKamonFrame = equippedKamonFrame
+        self.equippedJournalCover = equippedJournalCover
+        self.equippedMapPin = equippedMapPin
     }
     /*
     func togglePremiumStatus() -> DBUser {
@@ -114,6 +130,10 @@ struct DBUser: Codable {
         case samuraiClan = "samurai_clan"
         case kamonName = "kamon_name"
         case onboardingComplete = "onboarding_complete"
+        case equippedTitle = "equipped_title"
+        case equippedKamonFrame = "equipped_kamon_frame"
+        case equippedJournalCover = "equipped_journal_cover"
+        case equippedMapPin = "equipped_map_pin"
     }
     
     init(from decoder: any Decoder) throws {
@@ -133,6 +153,10 @@ struct DBUser: Codable {
         self.samuraiClan = try container.decodeIfPresent(String.self, forKey: .samuraiClan)
         self.kamonName = try container.decodeIfPresent(String.self, forKey: .kamonName)
         self.onboardingComplete = try container.decodeIfPresent(Bool.self, forKey: .onboardingComplete)
+        self.equippedTitle = try container.decodeIfPresent(String.self, forKey: .equippedTitle)
+        self.equippedKamonFrame = try container.decodeIfPresent(String.self, forKey: .equippedKamonFrame)
+        self.equippedJournalCover = try container.decodeIfPresent(String.self, forKey: .equippedJournalCover)
+        self.equippedMapPin = try container.decodeIfPresent(String.self, forKey: .equippedMapPin)
     }
     
     func encode(to encoder: any Encoder) throws {
@@ -152,6 +176,10 @@ struct DBUser: Codable {
         try container.encodeIfPresent(self.samuraiClan, forKey: .samuraiClan)
         try container.encodeIfPresent(self.kamonName, forKey: .kamonName)
         try container.encodeIfPresent(self.onboardingComplete, forKey: .onboardingComplete)
+        try container.encodeIfPresent(self.equippedTitle, forKey: .equippedTitle)
+        try container.encodeIfPresent(self.equippedKamonFrame, forKey: .equippedKamonFrame)
+        try container.encodeIfPresent(self.equippedJournalCover, forKey: .equippedJournalCover)
+        try container.encodeIfPresent(self.equippedMapPin, forKey: .equippedMapPin)
     }
     
 }
@@ -268,8 +296,44 @@ final class UserManager {
             kamonName: clan.kamonName,
             onboardingComplete: true
         )
-        try await userDocument(userId: auth.uid).setData(from: warrior, merge: false)
+        let data = try encoder.encode(warrior)
+        try await userDocument(userId: auth.uid).setData(data, merge: false)
+        do {
+            try await assignJoinNumberIfAvailable(userId: auth.uid)
+        } catch {
+            // 計數器尚未啟用或離線時不阻擋註冊；下次載入個人頁時可重試。
+            print("⚠️ join number pending: \(error)")
+        }
         await syncLeaderboardProfile(user: warrior)
+    }
+
+    /// 使用交易分配不重複的入城序號；計數器由管理員完成歷史資料遷移後啟用。
+    func assignJoinNumberIfAvailable(userId: String) async throws {
+        let db = Firestore.firestore()
+        let userRef = userDocument(userId: userId)
+        let counterRef = db.collection("app_counters").document("warrior_join_order")
+        let _: Bool = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
+            db.runTransaction({ transaction, errorPointer in
+                do {
+                    let userSnapshot = try transaction.getDocument(userRef)
+                    guard userSnapshot.exists else { return false }
+                    if let existing = userSnapshot.data()?["ranking"] as? Int, existing > 0 { return true }
+                    let counterSnapshot = try transaction.getDocument(counterRef)
+                    guard let counter = counterSnapshot.data(), counter["ready"] as? Bool == true,
+                          let lastNumber = counter["lastNumber"] as? Int, lastNumber >= 0 else { return false }
+                    let nextNumber = lastNumber + 1
+                    transaction.updateData(["ranking": nextNumber], forDocument: userRef)
+                    transaction.updateData(["lastNumber": nextNumber, "lastUserId": userId], forDocument: counterRef)
+                    return true
+                } catch {
+                    errorPointer?.pointee = error as NSError
+                    return nil
+                }
+            }, completion: { result, error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume(returning: (result as? Bool) ?? false) }
+            })
+        }
     }
     
     /* same as the func above
@@ -325,11 +389,21 @@ final class UserManager {
     }
     
     func updateUserNickname(userId: String, userNickname: String) async throws {
-        let data: [String: Any] = [
-            DBUser.CodingKeys.userNickname.rawValue: userNickname
-        ]
-        
-        try await userDocument(userId: userId).updateData(data)
+        let nickname = userNickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !nickname.isEmpty else {
+            throw NSError(domain: "Nickname", code: 1, userInfo: [NSLocalizedDescriptionKey: "請輸入使用者名稱。"])
+        }
+        let user = try await getUser(userId: userId)
+        let batch = Firestore.firestore().batch()
+        batch.updateData([DBUser.CodingKeys.userNickname.rawValue: nickname], forDocument: userDocument(userId: userId))
+        batch.setData([
+            "nickname": nickname,
+            "photoUrl": user.profileImagePathUrl ?? "",
+            "kamonName": user.kamonName ?? "",
+            "samuraiClan": user.samuraiClan ?? "",
+            "updatedAt": Timestamp()
+        ], forDocument: leaderboardProfileDocument(userId: userId), merge: true)
+        try await batch.commit()
     }
 
     func chooseSamuraiClan(userId: String, clan: SamuraiClan) async throws {
@@ -345,16 +419,20 @@ final class UserManager {
     /// 排行榜只讀取公開展示所需的資料，不公開 users 文件。
     func syncLeaderboardProfile(user: DBUser) async {
         do {
-            try await leaderboardProfileDocument(userId: user.userId).setData([
-                "nickname": user.userNickname ?? "攻城者",
-                "photoUrl": user.profileImagePathUrl ?? "",
-                "kamonName": user.kamonName ?? "",
-                "samuraiClan": user.samuraiClan ?? "",
-                "updatedAt": Timestamp()
-            ], merge: true)
+            try await updateLeaderboardProfile(user: user)
         } catch {
             print("⚠️ leaderboard profile sync failed: \(error)")
         }
+    }
+
+    func updateLeaderboardProfile(user: DBUser) async throws {
+        try await leaderboardProfileDocument(userId: user.userId).setData([
+            "nickname": user.userNickname ?? "攻城者",
+            "photoUrl": user.profileImagePathUrl ?? "",
+            "kamonName": user.kamonName ?? "",
+            "samuraiClan": user.samuraiClan ?? "",
+            "updatedAt": Timestamp()
+        ], merge: true)
     }
     
     func deleteAccount() async throws {
@@ -585,6 +663,170 @@ final class UserManager {
     
     func getAllUserFavoriteTWRamens(userId: String) async throws -> [UserFavoriteTWRamen] {
         try await userFavoriteTWRamenCollection(userId: userId).getDocuments(as: UserFavoriteTWRamen.self)
+    }
+}
+
+// MARK: - App 內戰報通知
+
+enum BattleReportType: String {
+    case like
+    case comment
+    case stamp
+}
+
+struct BattleReport: Identifiable, Hashable {
+    let id: String
+    let recipientId: String
+    let actorId: String
+    let actorName: String
+    let type: BattleReportType
+    let postId: String?
+    let castleName: String?
+    let isRead: Bool
+    let createdAt: Date
+
+    init?(document: QueryDocumentSnapshot) {
+        let data = document.data()
+        guard let recipientId = data["recipientId"] as? String,
+              let actorId = data["actorId"] as? String,
+              let actorName = data["actorName"] as? String,
+              let typeString = data["type"] as? String,
+              let type = BattleReportType(rawValue: typeString) else {
+            return nil
+        }
+
+        self.id = document.documentID
+        self.recipientId = recipientId
+        self.actorId = actorId
+        self.actorName = actorName
+        self.type = type
+        self.postId = data["postId"] as? String
+        self.castleName = data["castleName"] as? String
+        self.isRead = data["isRead"] as? Bool ?? false
+        self.createdAt = (data["createdAt"] as? Timestamp)?.dateValue() ?? Date()
+    }
+}
+
+final class BattleReportManager {
+    static let shared = BattleReportManager()
+    private init() {}
+
+    private let db = Firestore.firestore()
+
+    private func reportsCollection(userId: String) -> CollectionReference {
+        db.collection("users").document(userId).collection("notifications")
+    }
+
+    func createLikeReport(post: Post, actorId: String, actorName: String) async throws {
+        guard post.userId != actorId else { return }
+        try await createReport(
+            recipientId: post.userId,
+            actorId: actorId,
+            actorName: actorName,
+            type: .like,
+            postId: post.id,
+            castleName: nil
+        )
+    }
+
+    func createCommentReport(post: Post, actorId: String, actorName: String) async throws {
+        guard post.userId != actorId else { return }
+        try await createReport(
+            recipientId: post.userId,
+            actorId: actorId,
+            actorName: actorName,
+            type: .comment,
+            postId: post.id,
+            castleName: nil
+        )
+    }
+
+    func createStampReport(userId: String, castleName: String) async throws {
+        try await createReport(
+            recipientId: userId,
+            actorId: userId,
+            actorName: "TOH 戰報",
+            type: .stamp,
+            postId: nil,
+            castleName: castleName
+        )
+    }
+
+    private func createReport(
+        recipientId: String,
+        actorId: String,
+        actorName: String,
+        type: BattleReportType,
+        postId: String?,
+        castleName: String?
+    ) async throws {
+        let document = reportsCollection(userId: recipientId).document()
+        var data: [String: Any] = [
+            "recipientId": recipientId,
+            "actorId": actorId,
+            "actorName": actorName,
+            "type": type.rawValue,
+            "isRead": false,
+            "createdAt": Timestamp()
+        ]
+        if let postId { data["postId"] = postId }
+        if let castleName { data["castleName"] = castleName }
+        try await document.setData(data)
+    }
+}
+
+@MainActor
+final class BattleReportViewModel: ObservableObject {
+    @Published private(set) var reports: [BattleReport] = []
+    @Published private(set) var unreadCount = 0
+    @Published private(set) var isLoading = true
+
+    private var listener: ListenerRegistration?
+
+    deinit {
+        listener?.remove()
+    }
+
+    func startListening() async {
+        guard let userId = try? AuthenticationManager.shared.getAuthenticatedUser().uid else {
+            isLoading = false
+            return
+        }
+
+        listener?.remove()
+        listener = Firestore.firestore()
+            .collection("users")
+            .document(userId)
+            .collection("notifications")
+            .order(by: "createdAt", descending: true)
+            .limit(to: 20)
+            .addSnapshotListener { [weak self] snapshot, error in
+                guard let self else { return }
+                if let error {
+                    print("❌ 戰報讀取失敗：\(error)")
+                    self.isLoading = false
+                    return
+                }
+                self.reports = snapshot?.documents.compactMap(BattleReport.init(document:)) ?? []
+                self.unreadCount = self.reports.filter { !$0.isRead }.count
+                self.isLoading = false
+            }
+    }
+
+    func markAllAsRead() async {
+        guard let userId = try? AuthenticationManager.shared.getAuthenticatedUser().uid else { return }
+        let unreadReports = reports.filter { !$0.isRead }
+        guard !unreadReports.isEmpty else { return }
+
+        let batch = Firestore.firestore().batch()
+        let collection = Firestore.firestore().collection("users").document(userId).collection("notifications")
+        unreadReports.forEach { batch.updateData(["isRead": true], forDocument: collection.document($0.id)) }
+
+        do {
+            try await batch.commit()
+        } catch {
+            print("❌ 戰報標記已讀失敗：\(error)")
+        }
     }
 }
 

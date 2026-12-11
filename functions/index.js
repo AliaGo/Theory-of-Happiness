@@ -72,3 +72,6 @@ exports.syncCastleStats = onDocumentWritten(
     });
   }
 );
+
+// Server-verified rewarded advertisements.
+Object.assign(exports, require("./rewardedAds"));

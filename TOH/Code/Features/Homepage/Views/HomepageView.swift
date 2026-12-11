@@ -12,7 +12,10 @@ import SwiftUI
 struct HomepageView: View {
     
     @StateObject private var viewModel = HomepageViewModel()
+    @ObservedObject private var premiumAccess = CastlePremiumAccess.shared
+    @StateObject private var battleReportViewModel = BattleReportViewModel()
     @State private var showClanPicker = false
+    @State private var showNicknamePrompt = false
     
     //@Environment(ModelData.self) var modelData //地端資料
     
@@ -63,7 +66,7 @@ struct HomepageView: View {
     }
     
     // Homepage Ramen 100
-    var ramenbuttonItems: [String] = ["Osaka", "Tokyo", "East", "West" ]
+    var ramenbuttonItems: [String] = ["Osaka", "Tokyo", "East", "West", "Hokkaido", "Kanagawa", "Aichi"]
     @State var selectedIndex2 = 0
     @Namespace private var buttonItemTransition
     //var isActive: Bool = false
@@ -75,25 +78,37 @@ struct HomepageView: View {
     
     var EastRamen: [Ramen] {
         viewModel.ramens.filter {
-            $0.id > 3000 && $0.id < 4000
+            $0.belongs(to: .east)
         }
     }
     var WestRamen: [Ramen] {
         viewModel.ramens.filter {
-            $0.id > 4000 && $0.id < 5000
+            $0.belongs(to: .west)
         }
     }
     var TokyoRamen: [Ramen] {
         viewModel.ramens.filter {
-            $0.id > 2000 && $0.id < 3000
+            $0.belongs(to: .tokyo)
         }
     }
     var OsakaRamen: [Ramen] {
         viewModel.ramens.filter {
-            $0.id > 1000 && $0.id < 2000
+            $0.belongs(to: .osaka)
         }
     }
     
+    var HokkaidoRamen: [Ramen] {
+        viewModel.ramens.filter { $0.belongs(to: .hokkaido) }
+    }
+
+    var KanagawaRamen: [Ramen] {
+        viewModel.ramens.filter { $0.belongs(to: .kanagawa) }
+    }
+
+    var AichiRamen: [Ramen] {
+        viewModel.ramens.filter { $0.belongs(to: .aichi) }
+    }
+
     // Homepage Taipei Ramen
     var twRamenbuttonItems: [String] = ["red", "orange", "green", "blue", "yellow", "brown", "airport" ]
     @State var selectedIndex3 = 0
@@ -174,15 +189,27 @@ struct HomepageView: View {
                                 .frame(width: 25, height: 25, alignment: .leading)
                         }
                         
-                        Button{
-                            
-                        }label: {
-                            Image("bell.badge")
-                                .resizable()
-                                .scaledToFit()
-                                .foregroundColor(.myGreen2)
-                                .frame(width: 25, height: 25, alignment: .leading)
-                        }.padding(.trailing, 4)
+                        NavigationLink {
+                            BattleReportCenterView(viewModel: battleReportViewModel)
+                        } label: {
+                            ZStack(alignment: .topTrailing) {
+                                Image(systemName: "bell")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(Color.myGreen2)
+                                    .frame(width: 30, height: 30)
+
+                                if battleReportViewModel.unreadCount > 0 {
+                                    Text(battleReportViewModel.unreadCount > 9 ? "9+" : "\(battleReportViewModel.unreadCount)")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 4)
+                                        .frame(minWidth: 16, minHeight: 16)
+                                        .background(Color.red, in: Capsule())
+                                        .offset(x: 6, y: -4)
+                                }
+                            }
+                        }
+                        .padding(.trailing, 4)
 
                     }
                     .padding(.horizontal, 20)
@@ -190,14 +217,25 @@ struct HomepageView: View {
                     HStack(spacing: 12) {
                         if let kamonName = viewModel.user?.kamonName,
                            !kamonName.isEmpty {
-                            Image(kamonName)
-                                .resizable()
-                                .renderingMode(.template)
-                                .scaledToFit()
-                                .foregroundStyle(Color("MyGreen1"))
-                                .frame(width: 36, height: 36)
-                                .padding(8)
-                                .background(Color("MyGreen1").opacity(0.1), in: Circle())
+                            ZStack {
+                                Image(kamonName)
+                                    .resizable()
+                                    .renderingMode(.template)
+                                    .scaledToFit()
+                                    .foregroundStyle(Color("MyGreen1"))
+                                    .frame(width: 36, height: 36)
+                                    .padding(8)
+                                    .background(Color("MyGreen1").opacity(0.1), in: Circle())
+
+                                if let frameAssetName = ShopCatalog.item(id: viewModel.user?.equippedKamonFrame)?.assetName {
+                                    Image(frameAssetName)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 57, height: 57)
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                            .frame(width: 58, height: 58)
                         }
 
                         VStack(alignment: .leading) {
@@ -218,6 +256,15 @@ struct HomepageView: View {
                             }
                                 .font(.system(size: 24, weight: .bold))
                                 .padding(.top, 1)
+
+                            if let title = ShopCatalog.item(id: viewModel.user?.equippedTitle)?.name {
+                                Label(title, systemImage: "medal.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.black.opacity(0.08), in: Capsule())
+                            }
                             
                             Label("天下統一之路，仍在延續。", systemImage: "flag.checkered")
                                 .font(.caption.weight(.medium))
@@ -253,7 +300,7 @@ struct HomepageView: View {
                     ScrollView(.vertical){
                         VStack{
                             HStack(alignment: .center, spacing: 15) {
-                                Text("Castles 100")
+                                Text("日本百名城")
                                     .fontWeight(.semibold)
                                     .font(.system(size: 25))
                                     .foregroundStyle(.black)
@@ -377,9 +424,15 @@ struct HomepageView: View {
                         .padding(.vertical, 10)
                         
                         
+                        ContinuedCastlePremiumEntry(castles: viewModel.castles)
+                            .padding(.vertical, 10)
+
+                        CastleNewsHomeEntry()
+                            .padding(.horizontal, 30)
+
                         VStack {
                             HStack(alignment: .center, spacing: 15) {
-                                Text("Ramen 100")
+                                Text("日本拉麵百名店")
                                     .fontWeight(.semibold)
                                     .font(.system(size: 25))
                                     .foregroundStyle(.black)
@@ -404,6 +457,7 @@ struct HomepageView: View {
                                  
                             }.padding(.leading, 30)
                             
+                            ScrollView(.horizontal) {
                             HStack{
                                 ForEach(ramenbuttonItems.indices, id: \.self) { index in
 
@@ -412,36 +466,18 @@ struct HomepageView: View {
                                             withAnimation(.easeInOut) {
                                                 selectedIndex2 = index
                                             }
-                                            if selectedIndex2 == 0 {
-                                                isOsaka = true
-                                                isTokyo = false
-                                                isEast = false
-                                                isWest = false
-                                            }
-                                            if selectedIndex2 == 1 {
-                                                isOsaka = false
-                                                isTokyo = true
-                                                isEast = false
-                                                isWest = false
-                                            }
-                                            if selectedIndex2 == 2 {
-                                                isOsaka = false
-                                                isTokyo = false
-                                                isEast = true
-                                                isWest = false
-                                            }
-                                            if selectedIndex2 == 3 {
-                                                isOsaka = false
-                                                isTokyo = false
-                                                isEast = false
-                                                isWest = true
-                                            }
+                                            isOsaka = selectedIndex2 == 0
+                                            isTokyo = selectedIndex2 == 1
+                                            isEast = selectedIndex2 == 2
+                                            isWest = selectedIndex2 == 3
                                             
                                         }
                                         
                                 }
                                 
                             }.padding(.leading, 10)
+                            }
+                            .scrollIndicators(.hidden)
                             
                             
                             ScrollView(.horizontal) {
@@ -449,6 +485,9 @@ struct HomepageView: View {
                                 ListRamenOnHome(isWhere: isTokyo, list: TokyoRamen)
                                 ListRamenOnHome(isWhere: isEast, list: EastRamen)
                                 ListRamenOnHome(isWhere: isWest, list: WestRamen)
+                                ListRamenOnHome(isWhere: selectedIndex2 == 4, list: HokkaidoRamen)
+                                ListRamenOnHome(isWhere: selectedIndex2 == 5, list: KanagawaRamen)
+                                ListRamenOnHome(isWhere: selectedIndex2 == 6, list: AichiRamen)
                             }
                             .fixedSize(horizontal: false, vertical: true)
                             .scrollIndicators(.hidden)
@@ -462,7 +501,7 @@ struct HomepageView: View {
                         
                         VStack {
                             HStack(alignment: .center, spacing: 15) {
-                                Text("Taipei Ramen")
+                                Text("精選台北拉麵")
                                     .fontWeight(.semibold)
                                     .font(.system(size: 25))
                                     .foregroundStyle(.black)
@@ -591,7 +630,7 @@ struct HomepageView: View {
                         
                         
                         VStack {
-                            Text("Castle Stamps")
+                            Text("集章冊")
                                 .fontWeight(.semibold)
                                 .font(.system(size: 25))
                                 .foregroundStyle(.black)
@@ -647,10 +686,10 @@ struct HomepageView: View {
                         }
                         
                         VStack {
-                            Text("Knowledges")
+                            Text("小知識專區")
                                 .fontWeight(.semibold)
                                 .font(.system(size: 25))
-                                .foregroundStyle(.black)
+                                .foregroundStyle(.primary)
                                 .frame(maxWidth: .infinity ,alignment: .leading)
                                 .padding(.leading, 30)
                             
@@ -662,24 +701,24 @@ struct HomepageView: View {
                                         
                                         CardView(type: "castleQA")
                                     } label: {
-                                        BlockView(blockName: "日本城用語辭典", blockImg: "城堡辭典", backgroundColor: .white, frontColor: .black)
+                                        BlockView(blockName: "日本城用語辭典", blockImg: "城堡辭典", backgroundColor: .white, frontColor: .white, eyebrow: "CASTLE GLOSSARY", symbolName: "character.book.closed.fill", detail: "從基本名詞開始認識")
                                     }
                                     
                                     NavigationLink {
                                         CardView(type: "castleKnowledge")
                                     } label: {
-                                        BlockView(blockName: "日本城相關知識", blockImg: "城堡知識", backgroundColor: .white, frontColor: .black)
+                                        BlockView(blockName: "日本城相關知識", blockImg: "城堡知識", backgroundColor: .white, frontColor: .white, eyebrow: "CASTLE LIBRARY", symbolName: "building.columns.fill", detail: "歷史、結構與文化脈絡")
                                     }
                                     
                                     NavigationLink {
                                         SamuraiIntroView()
                                     } label: {
                                         ZStack {
-                                            BlockView(blockName: "戰國十大名將", blockImg: "samurai_intro", backgroundColor: Color("MyGreen1").opacity(0.12), frontColor: .black)
+                                            BlockView(blockName: "戰國十大名將", blockImg: "samurai_intro", backgroundColor: Color("MyGreen1").opacity(0.12), frontColor: .white, eyebrow: "SENGOKU HEROES", symbolName: "person.3.fill", detail: "十位名將的生涯與勢力")
                                             if UIImage(named: "samurai_intro") == nil {
                                                 Image(systemName: "flag.2.crossed.fill")
                                                     .font(.system(size: 38))
-                                                    .foregroundStyle(Color("MyGreen1").opacity(0.25))
+                                                    .foregroundStyle(.white.opacity(0.42))
                                                     .offset(y: -34)
                                             }
                                         }
@@ -688,7 +727,7 @@ struct HomepageView: View {
                                     NavigationLink {
                                         RamenIntroView()
                                     } label: {
-                                        BlockView(blockName: "拉麵大全", blockImg: "拉麵知識", backgroundColor: .white, frontColor: .black)
+                                        BlockView(blockName: "拉麵大全", blockImg: "拉麵知識", backgroundColor: .white, frontColor: .white, eyebrow: "RAMEN GUIDE", symbolName: "fork.knife", detail: "一碗拉麵的風味地圖")
                                     }
                                     
                                 }.padding(.leading, 30)
@@ -720,13 +759,24 @@ struct HomepageView: View {
         }
         .task{
             do {
-                try await viewModel.fetchData()
                 try await viewModel.loadCurrentUser()
-                showClanPicker = viewModel.needsClanSelection
+                showNicknamePrompt = viewModel.needsNickname
+                if !showNicknamePrompt { showClanPicker = viewModel.needsClanSelection }
                 await viewModel.loadCastleRank()
+            } catch {
+                print("Error loading user: \(error)")
+            }
+            do {
+                try await viewModel.fetchData()
             } catch {
                 print("Error fetching data: \(error)")
             }
+        }
+        .onChange(of: premiumAccess.isPremium) { _, _ in
+            Task { viewModel.castles = (try? await CastleManager.shared.getAllCastles()) ?? viewModel.castles }
+        }
+        .task {
+            await battleReportViewModel.startListening()
         }
         .sheet(isPresented: $showClanPicker) {
             ClanSelectionSheet { clan in
@@ -735,15 +785,251 @@ struct HomepageView: View {
             }
             .interactiveDismissDisabled()
         }
+        .sheet(isPresented: $showNicknamePrompt, onDismiss: {
+            if !viewModel.needsNickname && viewModel.needsClanSelection {
+                showClanPicker = true
+            }
+        }) {
+            MissingNicknameSheet { nickname in
+                try await viewModel.saveNickname(nickname)
+                showNicknamePrompt = false
+            }
+            .interactiveDismissDisabled()
+        }
+        .onAppear {
+            Task {
+                guard (try? AuthenticationManager.shared.getAuthenticatedUser()) != nil else { return }
+                do {
+                    try await viewModel.loadCurrentUser()
+                    if viewModel.needsNickname && !showClanPicker { showNicknamePrompt = true }
+                } catch {
+                    print("Error loading user: \(error)")
+                }
+            }
+        }
     }
 }
 
-private struct ClanSelectionSheet: View {
-    @State private var selectedClan = SamuraiClan.all[0]
+private struct MissingNicknameSheet: View {
+    let onSave: (String) async throws -> Void
+    @State private var nickname = ""
+    @State private var errorMessage: String?
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Image(systemName: "person.text.rectangle")
+                    .font(.system(size: 42))
+                    .foregroundStyle(Color.myGreen2)
+                Text("請設定使用者名稱").font(.title2.bold())
+                Text("你的名稱會顯示在個人頁與攻城榜上。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                TextField("輸入使用者名稱", text: $nickname)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                if let errorMessage {
+                    Text(errorMessage).font(.caption).foregroundStyle(.red)
+                }
+                Button {
+                    let trimmed = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else {
+                        errorMessage = "請輸入使用者名稱。"
+                        return
+                    }
+                    isSaving = true
+                    Task {
+                        defer { isSaving = false }
+                        do {
+                            try await onSave(trimmed)
+                        } catch {
+                            errorMessage = "無法儲存並同步攻城榜，請確認網路或權限後重試。"
+                        }
+                    }
+                } label: {
+                    if isSaving { ProgressView() } else { Text("儲存名稱") }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.myGreen2)
+                .disabled(isSaving)
+            }
+            .padding(28)
+            .frame(maxWidth: 440)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+private struct BattleReportCenterView: View {
+    @ObservedObject var viewModel: BattleReportViewModel
+
+    var body: some View {
+        ZStack {
+            Color(uiColor: .systemGroupedBackground)
+                .ignoresSafeArea()
+
+            if viewModel.isLoading {
+                ProgressView("正在整理戰報…")
+            } else if viewModel.reports.isEmpty {
+                emptyState
+            } else {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 12) {
+                        battleHeader
+
+                        ForEach(viewModel.reports) { report in
+                            BattleReportRow(report: report)
+                        }
+                    }
+                    .padding(20)
+                }
+            }
+        }
+        .navigationTitle("戰報")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if viewModel.unreadCount > 0 {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("全部已讀") {
+                        Task { await viewModel.markAllAsRead() }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                }
+            }
+        }
+        .task {
+            await viewModel.startListening()
+        }
+        .onAppear {
+            Task { await viewModel.markAllAsRead() }
+        }
+    }
+
+    private var battleHeader: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "scroll.fill")
+                .font(.title2)
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(.black, in: Circle())
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("天下戰報")
+                    .font(.headline.weight(.bold))
+                Text("最新 20 則動態，僅在 TOH 內顯示。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(16)
+        .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "scroll")
+                .font(.system(size: 42, weight: .light))
+            Text("暫無戰報")
+                .font(.title3.weight(.bold))
+            Text("有人按讚、留言，或你獲得新的城堡印章時，消息會記錄在這裡。")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 36)
+        }
+    }
+}
+
+private struct BattleReportRow: View {
+    let report: BattleReport
+
+    private var icon: String {
+        switch report.type {
+        case .like: "heart.fill"
+        case .comment: "text.bubble.fill"
+        case .stamp: "seal.fill"
+        }
+    }
+
+    private var title: String {
+        switch report.type {
+        case .like: "你的旅途獲得一個讚"
+        case .comment: "你的旅途收到新留言"
+        case .stamp: "新的城堡印章入手！"
+        }
+    }
+
+    private var message: String {
+        switch report.type {
+        case .like: "\(report.actorName) 為你的貼文喝采。"
+        case .comment: "\(report.actorName) 在你的貼文留下了訊息。"
+        case .stamp: "恭喜攻下 \(report.castleName ?? "這座城")，印章已收進集章冊。"
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 13) {
+            Image(systemName: icon)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(report.type == .stamp ? .white : .black)
+                .frame(width: 42, height: 42)
+                .background(report.type == .stamp ? Color.black : Color.black.opacity(0.08), in: Circle())
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(report.createdAt.formatted(.relative(presentation: .named)))
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer(minLength: 0)
+
+            if !report.isRead {
+                Circle()
+                    .fill(Color.red)
+                    .frame(width: 7, height: 7)
+                    .padding(.top, 6)
+            }
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(report.isRead ? Color(uiColor: .systemBackground) : Color.black.opacity(0.045), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(report.isRead ? Color.clear : Color.black.opacity(0.08), lineWidth: 1)
+        }
+    }
+}
+
+struct ClanSelectionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedClan: SamuraiClan
     @State private var isSaving = false
     @State private var errorMessage: String?
 
+    let currentClanName: String?
+    let isChangingClan: Bool
     let onConfirm: (SamuraiClan) async throws -> Void
+
+    init(
+        currentClanName: String? = nil,
+        isChangingClan: Bool = false,
+        onConfirm: @escaping (SamuraiClan) async throws -> Void
+    ) {
+        self.currentClanName = currentClanName
+        self.isChangingClan = isChangingClan
+        self.onConfirm = onConfirm
+        _selectedClan = State(initialValue: SamuraiClan.all.first { $0.name == currentClanName } ?? SamuraiClan.all[0])
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -753,9 +1039,9 @@ private struct ClanSelectionSheet: View {
                     .foregroundStyle(.black)
                     .padding(.top, 18)
 
-                Text("武士大人，請選擇您的主君")
+                Text(isChangingClan ? "選擇新的武士家族" : "武士大人，請選擇您的主君")
                     .font(.title3.bold())
-                Text("歸屬武將後，即可領取專屬家紋，名列攻城榜。")
+                Text(isChangingClan ? "按下儲存後會播放一則廣告，關閉廣告後更新家族與家紋。" : "歸屬武將後，即可領取專屬家紋，名列攻城榜。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -765,6 +1051,7 @@ private struct ClanSelectionSheet: View {
                     ForEach(SamuraiClan.all) { clan in
                         Button {
                             selectedClan = clan
+                            errorMessage = nil
                         } label: {
                             HStack(spacing: 9) {
                                 Image(clan.kamonName)
@@ -787,15 +1074,17 @@ private struct ClanSelectionSheet: View {
                     }
                 }
                 .padding(.horizontal, 20)
+                .disabled(isSaving)
 
                 Button {
                     guard !isSaving else { return }
                     isSaving = true
+                    errorMessage = nil
                     Task {
                         do {
                             try await onConfirm(selectedClan)
                         } catch {
-                            errorMessage = "儲存失敗，請確認網路後再試一次。"
+                            errorMessage = (error as? RewardedAdFlowError)?.message ?? error.localizedDescription
                         }
                         isSaving = false
                     }
@@ -807,9 +1096,9 @@ private struct ClanSelectionSheet: View {
                             .scaledToFit()
                             .foregroundStyle(.black)
                             .frame(width: 25, height: 25)
-                        Text("加入 \(selectedClan.name)，領取家紋")
+                        Text(isChangingClan ? "儲存家族並播放廣告" : "加入 \(selectedClan.name)，領取家紋")
                             .font(.headline)
-                        if isSaving { ProgressView().tint(.white) }
+                        if isSaving { ProgressView().tint(.black) }
                     }
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
@@ -817,9 +1106,11 @@ private struct ClanSelectionSheet: View {
                     .background(Color.white, in: RoundedRectangle(cornerRadius: 15))
                     .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.black, lineWidth: 1.5))
                 }
-                .disabled(isSaving)
+                .disabled(isSaving || (isChangingClan && selectedClan.name == currentClanName))
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
+
+                if isChangingClan { RewardedAdPrivacyButton() }
 
                 if let errorMessage {
                     Text(errorMessage).font(.caption).foregroundStyle(.red)
@@ -827,6 +1118,17 @@ private struct ClanSelectionSheet: View {
             }
             .padding(.bottom, 28)
         }
+        .navigationTitle(isChangingClan ? "重新選擇家族" : "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isChangingClan {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                        .disabled(isSaving)
+                }
+            }
+        }
+        .interactiveDismissDisabled(isSaving || !isChangingClan)
         .presentationDetents([.large])
         .presentationCornerRadius(28)
     }
@@ -909,12 +1211,13 @@ struct CastleSwitchView: View {
                         
                 }label: {
                     VStack(spacing: 3){
-                        AsyncImage(url: URL(string: c.imageURL[0])) { image in
-                            image.resizable()
+                        AsyncImage(url: c.imageURL.first.flatMap(URL.init(string:))) { image in
+                            image.resizable().scaledToFill()
                         } placeholder: {
                             Color.black
                         }
                         .frame(width: 80, height: 80)
+                        .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                         
                         Text(c.name)
@@ -950,6 +1253,279 @@ struct CastleSwitchView: View {
     
 }
 
+private struct ContinuedCastlePremiumEntry: View {
+    let castles: [Castle]
+    @ObservedObject private var premiumAccess = CastlePremiumAccess.shared
+    @State private var showPremium = false
+    @State private var selectedArea = "北海道・東北"
+    @Namespace private var areaTransition
+    private let areas = ["北海道・東北", "関東・甲信越", "北陸・東海", "近畿", "中国・四国", "九州・沖縄"]
+
+    private var continuedInArea: [Castle] {
+        castles.filter { $0.effectiveSeries == .continued && $0.area == selectedArea }
+            .sorted { $0.id < $1.id }
+    }
+
+    private var previewCastles: [Castle] {
+        guard let url = Bundle.main.url(forResource: "castleCon100", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let castles = try? JSONDecoder().decode([Castle].self, from: data) else { return [] }
+        return Array(castles.filter { $0.area == selectedArea }.sorted { $0.id < $1.id }.prefix(10))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("續日本百名城")
+                    .font(.system(size: 25, weight: .semibold))
+                Spacer()
+                if premiumAccess.isPremium {
+                    NavigationLink {
+                        CastleView(initialFilter: .continued)
+                    } label: {
+                        HStack {
+                            Text("SEE ALL")
+                                .font(.system(size: 15))
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.myGreen2)
+                            Image("seeMore")
+                                .frame(alignment: .trailing)
+                        }
+                    }
+                } else {
+                    Text("PREMIUM").font(.caption.bold()).foregroundStyle(.myGreen2)
+                }
+            }
+            .padding(.horizontal, 30)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(areas, id: \.self) { area in
+                        Button {
+                            withAnimation(.easeInOut) { selectedArea = area }
+                        } label: {
+                            TabbarItem(name: area, isActive: selectedArea == area, namespace: areaTransition)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.leading, 30)
+            }
+
+            if premiumAccess.isPremium {
+                if continuedInArea.isEmpty {
+                    Text("目前沒有此地區的續百名城")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .padding(.horizontal, 30)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        CastleSwitchView(castleArray: continuedInArea)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+            Button {
+                showPremium = true
+            } label: {
+                GeometryReader { geometry in
+                ZStack {
+                    HStack(alignment: .top, spacing: 20) {
+                        ForEach(previewCastles) { castle in
+                            VStack(spacing: 4) {
+                                AsyncImage(url: castle.imageURL.first.flatMap(URL.init(string:))) { image in
+                                    image.resizable().scaledToFill()
+                                } placeholder: {
+                                    Color.gray.opacity(0.3)
+                                }
+                                .frame(width: 80, height: 80)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                Text(castle.name).font(.system(size: 12, weight: .semibold))
+                                    .lineLimit(1)
+                                Text(castle.city).font(.system(size: 10))
+                            }
+                            .frame(width: 80)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, 30)
+                    .blur(radius: 5)
+                    .clipped()
+                    Label("探索續百名城", systemImage: "lock.fill")
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                }
+                .frame(width: geometry.size.width, height: 125)
+                .clipped()
+                .contentShape(Rectangle())
+                }
+                .frame(height: 125)
+            }
+            .buttonStyle(.plain)
+            }
+        }
+        .task { await premiumAccess.refresh() }
+        .fullScreenCover(isPresented: $showPremium) {
+            ContinuedCastlePremiumView()
+        }
+    }
+}
+
+struct ContinuedCastlePremiumView: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var premiumAccess = CastlePremiumAccess.shared
+    private let ink = Color(red: 0.14, green: 0.18, blue: 0.16)
+    private let gold = Color(red: 0.67, green: 0.48, blue: 0.23)
+    private let paper = Color(red: 0.97, green: 0.96, blue: 0.93)
+
+    private var purchaseTitle: String {
+        if premiumAccess.isPremium { return "已解鎖 Premium" }
+        if !CastlePremiumAccess.purchasesEnabled { return "Premium 準備開放" }
+        if premiumAccess.isProcessing { return "正在處理…" }
+        if premiumAccess.isLoadingProduct { return "正在載入商品…" }
+        if let product = premiumAccess.product { return "以 \(product.displayPrice) 買斷 Premium" }
+        return "重新載入商品"
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 15) {
+                    hero
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("PREMIUM 特典")
+                                .font(.caption.weight(.bold))
+                                .tracking(2)
+                                .foregroundStyle(gold)
+                            Spacer()
+                            Text("一次購買，非訂閱")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        VStack(spacing: 0) {
+                            benefit("續百名城完整內容", detail: "探索更多城郭與巡禮資訊", status: nil)
+                            Divider().padding(.leading, 32)
+                            benefit("百名城雙週報", detail: "掌握城郭情報與巡禮消息", status: nil)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 3)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("未來規劃", systemImage: "sparkles")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(ink)
+                            Text("日本遊記、限時任務、季節活動、每日精選城堡")
+                                .font(.caption)
+                                .foregroundStyle(ink.opacity(0.8))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("功能與開放時間尚未確定。")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+
+                        Button {
+                            Task { await premiumAccess.purchase() }
+                        } label: {
+                            Text(purchaseTitle)
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                                .foregroundStyle(.white)
+                                .background(ink.opacity(premiumAccess.isPremium ? 0.5 : 1), in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        .disabled(premiumAccess.isPremium || !CastlePremiumAccess.purchasesEnabled || premiumAccess.isLoadingProduct || premiumAccess.isProcessing)
+
+                        Button("恢復購買") { Task { await premiumAccess.restore() } }
+                            .font(.subheadline)
+                            .foregroundStyle(ink)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .disabled(premiumAccess.isProcessing)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 18)
+                }
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+            }
+            .background(paper.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(ink)
+                    }
+                    .accessibilityLabel("關閉")
+                }
+            }
+            .task {
+                await premiumAccess.refresh()
+                await premiumAccess.loadProduct()
+            }
+            .alert("Premium", isPresented: Binding(
+                get: { premiumAccess.message != nil },
+                set: { if !$0 { premiumAccess.message = nil } }
+            )) {
+                Button("確定", role: .cancel) { premiumAccess.message = nil }
+            } message: {
+                Text(premiumAccess.message ?? "")
+            }
+        }
+    }
+
+    private var hero: some View {
+        HStack(spacing: 17) {
+            Image("Samurai")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 58, height: 58)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("TOH PREMIUM")
+                    .font(.caption.bold())
+                    .tracking(2)
+                    .foregroundStyle(gold)
+                Text("開啟你的進階遠征")
+                    .font(.title3.bold())
+                    .foregroundStyle(.white)
+                Text("以武士之心，探索日本城郭。")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 19)
+        .background(ink)
+    }
+
+    private func benefit(_ title: String, detail: String, status: String?) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(gold)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text(title).font(.subheadline.bold()).foregroundStyle(ink)
+                    Spacer(minLength: 4)
+                    if let status { Text(status).font(.caption2.bold()).foregroundStyle(.secondary) }
+                }
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 9)
+    }
+}
+
 struct RamenListView: View {
     @StateObject private var viewModel = RamenViewModel()
     let ramens: [Ramen]
@@ -973,10 +1549,13 @@ struct RamenListView: View {
     }
     
     var categories: [String: [Ramen]] {
-        Dictionary(
-            grouping: filteredRamens,
-            by: { $0.category.rawValue }
-        )
+        var grouped: [String: [Ramen]] = [:]
+        for ramen in filteredRamens {
+            for category in ramen.effectiveCategories {
+                grouped[category.rawValue, default: []].append(ramen)
+            }
+        }
+        return grouped
     }
     
     var body: some View {
@@ -998,6 +1577,20 @@ struct RamenListView: View {
             .listStyle(.inset)
             .navigationTitle("Ramen 100")
             .searchable(text: $searchText, prompt: "Search for a ramen")
+#if DEBUG
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if (try? AuthenticationManager.shared.getAuthenticatedUser().uid) == "AX6fTlZT1OayI72HzkGfmcpeCR53" {
+                        NavigationLink {
+                            DeveloperRamenImportView()
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        .accessibilityLabel("拉麵資料匯入工具")
+                    }
+                }
+            }
+#endif
             .fullScreenCover(isPresented: $showSignIn) {
                 NavigationStack {
                     AuthenticationView(allowGuest: false)

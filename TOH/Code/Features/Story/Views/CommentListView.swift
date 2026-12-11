@@ -3,7 +3,7 @@ import FirebaseCore
 
 struct CommentListView: View {
     @StateObject private var viewModel = PostViewModel()
-    let postId: String
+    let post: Post
     @State private var comments: [Comment] = []
     @State private var newComment = ""
     @State private var commentToReport: Comment?
@@ -41,7 +41,7 @@ struct CommentListView: View {
 
                 Button {
                     guard !newComment.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-                    viewModel.addComment(postId: postId, text: newComment)
+                    viewModel.addComment(to: post, text: newComment)
                     newComment = ""
                 } label: {
                     Image(systemName: "paperplane.fill")
@@ -52,14 +52,14 @@ struct CommentListView: View {
             .padding()
         }
         .onAppear {
-            viewModel.observeComments(postId: postId)
+            viewModel.observeComments(postId: post.id)
         }
         .confirmationDialog("檢舉這則留言？", isPresented: $showReportConfirmation, titleVisibility: .visible) {
             Button("送出檢舉", role: .destructive) {
                 guard let commentToReport else { return }
                 Task {
                     do {
-                        try await viewModel.reportComment(postId: postId, comment: commentToReport)
+                        try await viewModel.reportComment(postId: post.id, comment: commentToReport)
                         showReportSuccess = true
                     } catch {
                         reportErrorMessage = error.localizedDescription

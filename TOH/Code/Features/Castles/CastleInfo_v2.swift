@@ -21,7 +21,8 @@ struct CastleInfoView: View {
 
     let castle: Castle
     let isCanvasPreview: Bool
-    @StateObject private var viewModel = CastleViewModel()
+    let isTestPreview: Bool
+    @StateObject private var viewModel: CastleViewModel
     @State private var selectedTab: Tab = .overview
     @State private var showVisitSheet = false
     @State private var showGallery = false
@@ -31,9 +32,13 @@ struct CastleInfoView: View {
     private let ink = Color(red: 0.17, green: 0.25, blue: 0.20)
     private let moss = Color(red: 0.16, green: 0.42, blue: 0.34)
 
-    init(castle: Castle, isCanvasPreview: Bool = false) {
+    init(castle: Castle, isCanvasPreview: Bool = false, isTestPreview: Bool = false) {
         self.castle = castle
         self.isCanvasPreview = isCanvasPreview
+        self.isTestPreview = isTestPreview
+        let model = CastleViewModel()
+        model.configureTestPreview(isTestPreview)
+        _viewModel = StateObject(wrappedValue: model)
     }
 
     var body: some View {
@@ -57,6 +62,17 @@ struct CastleInfoView: View {
         .background(Color(red: 0.99, green: 0.98, blue: 0.95))
         .navigationTitle(castle.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    viewModel.toggleUserFavoriteCastle(castleId: castle.id)
+                } label: {
+                    Image(systemName: viewModel.isFavorite ? "heart.fill" : "heart")
+                        .foregroundStyle(viewModel.isFavorite ? .red : .primary)
+                }
+                .accessibilityLabel(viewModel.isFavorite ? "取消收藏" : "加入收藏")
+            }
+        }
         .sheet(isPresented: $showVisitSheet) {
             CastleInfoV2VisitSheet(castle: castle, viewModel: viewModel)
                 .presentationDetents([.medium])
@@ -67,13 +83,17 @@ struct CastleInfoView: View {
         }
         .task {
             guard !isCanvasPreview else { return }
+            viewModel.configureTestPreview(isTestPreview)
             try? await viewModel.checkUserFavoriteCastle(castleId: castle.id)
             await viewModel.loadVisitStatus(castleId: castle.id)
-            await viewModel.loadCommunityStats(castleId: castle.id)
+            if !isTestPreview {
+                await viewModel.loadCommunityStats(castleId: castle.id)
+            }
         }
     }
 
     private var hero: some View {
+        GeometryReader { geometry in
         ZStack(alignment: .bottomLeading) {
             if isCanvasPreview {
                 Color(red: 0.70, green: 0.78, blue: 0.69)
@@ -87,6 +107,8 @@ struct CastleInfoView: View {
                     // 以同張照片填滿背景，前景保留完整比例，避免直幅或特殊比例的照片被裁切。
                     WebImage(url: URL(string: url), options: [.retryFailed, .scaleDownLargeImages]) { image in
                         image.resizable().scaledToFill()
+                            .frame(width: geometry.size.width, height: 300)
+                            .clipped()
                     } placeholder: {
                         Color.gray.opacity(0.25)
                     }
@@ -96,14 +118,14 @@ struct CastleInfoView: View {
 
                     WebImage(url: URL(string: url), options: [.retryFailed, .scaleDownLargeImages]) { image in
                         image.resizable().scaledToFit()
+                            .frame(width: geometry.size.width, height: 292)
                     } placeholder: {
                         ProgressView()
                     }
                     .indicator(.activity)
                     .padding(.vertical, 4)
                 }
-                .frame(height: 300)
-                .frame(maxWidth: .infinity)
+                .frame(width: geometry.size.width, height: 300)
                 .clipped()
             } else {
                 Color.gray.opacity(0.25).frame(height: 300)
@@ -113,6 +135,11 @@ struct CastleInfoView: View {
                 .frame(height: 300)
 
             VStack(alignment: .leading, spacing: 6) {
+                Text(castle.effectiveSeries == .hundred ? "日本百名城" : "續日本百名城")
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.black.opacity(0.55), in: Capsule())
                 Text(castle.name)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                 Label(castle.city, systemImage: "mappin.and.ellipse")
@@ -133,6 +160,9 @@ struct CastleInfoView: View {
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .frame(width: geometry.size.width, height: 300)
+        .clipped()
         }
         .frame(height: 300)
     }
@@ -160,11 +190,18 @@ struct CastleInfoView: View {
 
     private var overview: some View {
         VStack(alignment: .leading, spacing: 18) {
-            sectionTitle("攻城紀錄", icon: "shield.lefthalf.filled")
-            HStack(spacing: 12) {
-                overviewMetric(value: "\(viewModel.communityStats.visitCount)", label: "勇者攻下", icon: "person.2.fill")
-                overviewMetric(value: viewModel.communityStats.recommendationAverage.map { String(format: "%.1f", $0) } ?? "—", label: "推薦指數", icon: "star.fill")
-                overviewMetric(value: viewModel.communityStats.difficultyAverage.map { String(format: "%.1f", $0) } ?? "—", label: "攻城難度", icon: "figure.hiking")
+            if isTestPreview {
+                Label("測試紀錄僅保存在此裝置，不計入正式排行榜。", systemImage: "wrench.and.screwdriver")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !isTestPreview {
+                sectionTitle("攻城紀錄", icon: "shield.lefthalf.filled")
+                HStack(spacing: 12) {
+                    overviewMetric(value: "\(viewModel.communityStats.visitCount)", label: "勇者攻下", icon: "person.2.fill")
+                    overviewMetric(value: viewModel.communityStats.recommendationAverage.map { String(format: "%.1f", $0) } ?? "—", label: "推薦指數", icon: "star.fill")
+                    overviewMetric(value: viewModel.communityStats.difficultyAverage.map { String(format: "%.1f", $0) } ?? "—", label: "攻城難度", icon: "figure.hiking")
+                }
             }
 
             archiveCard
@@ -221,11 +258,14 @@ struct CastleInfoView: View {
         VStack(alignment: .leading, spacing: 16) {
             sectionTitle("探索路線", icon: "map.fill")
             VStack(alignment: .leading, spacing: 10) {
+                Label("交通方式", systemImage: "tram.fill")
+                    .font(.headline)
+                    .foregroundStyle(ink)
                 Label(castle.address, systemImage: "mappin.circle.fill")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(ink)
                 Divider()
-                Text(castle.access)
+                Text((castle.accessDisplay ?? castle.access).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "暫無交通資訊" : (castle.accessDisplay ?? castle.access))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -233,10 +273,91 @@ struct CastleInfoView: View {
             .padding(18)
             .background(parchment, in: RoundedRectangle(cornerRadius: 20))
 
-            MapView(coordinate: castle.locationCoordinate, markerName: castle.name)
-                .frame(height: 230)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
+            stampInformationCard
+
+            if let coordinate = castle.locationCoordinate {
+                MapView(coordinate: coordinate, markerName: castle.name)
+                    .frame(height: 230)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+            } else {
+                Label("此城堡尚未設定地圖座標", systemImage: "mappin.slash")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                    .background(parchment, in: RoundedRectangle(cornerRadius: 20))
+            }
         }
+    }
+
+    private var stampInformationCard: some View {
+        let location = castle.stampLocation?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let notes = castle.stampNotes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sourceDate = castle.stampInfoSourceDate?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sources = (castle.stampInfoSources ?? []).compactMap { value -> URL? in
+            guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return nil }
+            return url
+        }
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Label("集章資訊", systemImage: "seal.fill")
+                .font(.headline)
+                .foregroundStyle(ink)
+
+            if !location.isEmpty {
+                Label("集章地點", systemImage: "mappin.and.ellipse")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ink)
+                Text(location)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if !notes.isEmpty {
+                Text("集章地點尚未提供。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("尚無獨立的集章資料，原有資訊請參考上方交通方式。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !notes.isEmpty {
+                Label("注意事項", systemImage: "exclamationmark.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ink)
+                Text(notes)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !sourceDate.isEmpty {
+                Text("網站資料標示日期：\(sourceDate)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if !sources.isEmpty {
+                Text("資訊來源")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ink)
+                ForEach(Array(sources.enumerated()), id: \.offset) { index, url in
+                    Link(destination: url) {
+                        Label("來源 \(index + 1)・\(url.host ?? "網站")", systemImage: "arrow.up.right.square")
+                            .font(.caption)
+                    }
+                    .tint(moss)
+                }
+                Text("開放時間及集章地點可能變動，出發前請向來源確認。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(parchment, in: RoundedRectangle(cornerRadius: 20))
     }
 
     private var history: some View {

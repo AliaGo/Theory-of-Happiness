@@ -118,22 +118,37 @@ private struct CollectedStampBookView: View {
         (viewModel.userCollectedStamps ?? []).sorted { $0.collectedDate > $1.collectedDate }
     }
 
+    private var coverAssetName: String? {
+        ShopCatalog.item(id: viewModel.user?.equippedJournalCover)?.assetName
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 12) {
-                    Image(systemName: "seal.fill")
-                        .font(.title2)
-                        .foregroundStyle(.white)
-                        .frame(width: 48, height: 48)
-                        .background(Color("MyGreen1"), in: RoundedRectangle(cornerRadius: 15))
+                ZStack(alignment: .trailing) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "seal.fill")
+                            .font(.title2)
+                            .foregroundStyle(.white)
+                            .frame(width: 48, height: 48)
+                            .background(Color("MyGreen1"), in: RoundedRectangle(cornerRadius: 15))
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("我的集章冊")
-                            .font(.title3.bold())
-                        Text("\(stamps.count) / 100 枚城堡印章")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("我的集章冊")
+                                .font(.title3.bold())
+                            Text("\(stamps.count) / 100 枚城堡印章")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    if let coverAssetName {
+                        Image(coverAssetName)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 108, height: 76)
+                            .opacity(0.95)
+                            .allowsHitTesting(false)
                     }
                 }
                 .padding()
@@ -161,6 +176,7 @@ private struct CollectedStampBookView: View {
         .navigationTitle("我的集章冊")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            try? await viewModel.loadCurrentUser()
             await viewModel.getCollectedStamps()
         }
     }

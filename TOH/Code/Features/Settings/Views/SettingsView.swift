@@ -17,6 +17,8 @@ struct SettingsView: View {
     @State private var showConfirmationDialog = false
     @State private var showErrorAlert = false
     @State private var errorMessage = ""
+    @State private var showSaveError = false
+    @State private var isSavingNickname = false
     
     @State var userNickname: String
     @AppStorage("isDarkMode") private var isDarkMode: Bool = false
@@ -84,17 +86,27 @@ struct SettingsView: View {
         } message: {
             Text(errorMessage)
         }
+        .alert("名稱儲存失敗", isPresented: $showSaveError) {
+            Button("確定", role: .cancel) {}
+        } message: {
+            Text(errorMessage)
+        }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button("Save") {
                     Task{
+                        isSavingNickname = true
+                        defer { isSavingNickname = false }
                         do {
                             try await viewModel.updateUserNickname(userNickname: userNickname)
+                            userNickname = userNickname.trimmingCharacters(in: .whitespacesAndNewlines)
                         } catch {
-                            print(error)
+                            errorMessage = error.localizedDescription
+                            showSaveError = true
                         }
                     }
                 }
+                .disabled(isSavingNickname)
             }
         }
     }

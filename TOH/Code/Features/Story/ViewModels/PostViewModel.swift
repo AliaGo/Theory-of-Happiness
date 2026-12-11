@@ -39,13 +39,22 @@ final class PostViewModel: ObservableObject {
     }
     
     func toggleLike(for post: Post) {
-        let postId = post.id
-
-        PostManager.shared.toggleLike(postId: postId, userId: currentUserId)
+        guard !currentUserId.isEmpty else { return }
+        PostManager.shared.toggleLike(
+            post: post,
+            userId: currentUserId,
+            actorName: currentUserNickname
+        )
     }
     
-    func addComment(postId: String, text: String) {
-        PostManager.shared.addComment(postId: postId, userId: currentUserId, userNickname: currentUserNickname, text: text)
+    func addComment(to post: Post, text: String) {
+        guard !currentUserId.isEmpty else { return }
+        PostManager.shared.addComment(
+            post: post,
+            userId: currentUserId,
+            userNickname: currentUserNickname,
+            text: text
+        )
     }
 
     func reportComment(postId: String, comment: Comment) async throws {

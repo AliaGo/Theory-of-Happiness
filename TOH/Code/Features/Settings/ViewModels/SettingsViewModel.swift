@@ -115,10 +115,9 @@ final class SettingsViewModel: ObservableObject {
     }
     
     func updateUserNickname(userNickname: String) async throws {
-        guard let user else { return }
-        
-        try await UserManager.shared.updateUserNickname(userId: user.userId, userNickname: userNickname)
-        
+        let auth = try AuthenticationManager.shared.getAuthenticatedUser()
+        try await UserManager.shared.updateUserNickname(userId: auth.uid, userNickname: userNickname)
+        self.user = try await UserManager.shared.getUser(userId: auth.uid)
     }
     
     func deleteAccount() async throws {

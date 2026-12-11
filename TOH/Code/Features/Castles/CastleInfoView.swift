@@ -40,8 +40,10 @@ private struct LegacyCastleInfoView: View {
         
         ScrollView {
             LazyVStack(spacing: 0) {
-            MapView(coordinate: castle.locationCoordinate, markerName: castle.name)
-            .frame(height: 300)
+            if let coordinate = castle.locationCoordinate {
+                MapView(coordinate: coordinate, markerName: castle.name)
+                    .frame(height: 300)
+            }
             
             if let primaryImageURL = castle.imageURL.first {
                 WebImage(

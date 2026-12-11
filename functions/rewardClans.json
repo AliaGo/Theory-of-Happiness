@@ -1,0 +1,42 @@
+{
+  "akechi": {
+    "name": "明智氏",
+    "kamonName": "kamon_akechi"
+  },
+  "chosokabe": {
+    "name": "長宗我部氏",
+    "kamonName": "kamon_chosokabe"
+  },
+  "date": {
+    "name": "伊達氏",
+    "kamonName": "kamon_Date"
+  },
+  "mouri": {
+    "name": "毛利氏",
+    "kamonName": "kamon_mouli"
+  },
+  "oda": {
+    "name": "織田氏",
+    "kamonName": "kamon_oda"
+  },
+  "sanada": {
+    "name": "真田氏",
+    "kamonName": "kamon_sanada"
+  },
+  "takeda": {
+    "name": "武田氏",
+    "kamonName": "kamon_takedabishi"
+  },
+  "tokugawa": {
+    "name": "德川氏",
+    "kamonName": "kamon_tokugawa"
+  },
+  "toyotomi": {
+    "name": "豐臣氏",
+    "kamonName": "kamon_toyotomi"
+  },
+  "uesugi": {
+    "name": "上杉氏",
+    "kamonName": "kamon_uesuki"
+  }
+}

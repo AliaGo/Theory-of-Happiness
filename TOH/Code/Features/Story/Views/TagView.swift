@@ -2,8 +2,6 @@
 //  TagView.swift
 //  TOH
 //
-//  Created by Alia on 2025/4/10.
-//
 
 import SwiftUI
 
@@ -11,61 +9,50 @@ struct TagView: View {
     @ObservedObject var tagVM: TagViewModel
     @Binding var selectedTags: [String]
     @FocusState private var isTagFieldFocused: Bool
-    
-    
+
+    private let tagColumns = [GridItem(.adaptive(minimum: 82), spacing: 8, alignment: .leading)]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Text("Tag:").font(.caption.bold())
-            
-            TextField("add tags up to 3", text: $tagVM.tagInput)
-                .textFieldStyle(RoundedBorderTextFieldStyle())
-                .focused($isTagFieldFocused)
-            
-            // 📌 自動建議（只有在 Focus 時才出現）
-            if isTagFieldFocused && !tagVM.tagInput.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        // 顯示匹配到的既有 tag
-                        ForEach(tagVM.filteredTags, id: \.id) { tag in
-                            Button {
-                                tagVM.addTag(tag.name)
-                                isTagFieldFocused = false // 收起鍵盤與選單
-                            } label: {
-                                Text("#\(tag.name)")
-                                    .foregroundColor(.blue)
-                            }
-                        }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "number")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16)
 
-                        // ➕ 新增自訂 tag
-                        if !tagVM.allTags.contains(where: { $0.name == tagVM.tagInput }) {
-                            Button {
-                                tagVM.addTag(tagVM.tagInput)
-                                isTagFieldFocused = false
-                            } label: {
-                                Text("新增「#\(tagVM.tagInput)」")
-                                    .foregroundColor(.blue)
-                            }
-                        }
-                    }
-                }
+                TextField("最多加入 3 個標籤", text: $tagVM.tagInput)
+                    .focused($isTagFieldFocused)
+                    .submitLabel(.done)
+                    .onSubmit(addCurrentTag)
             }
-            
-            // ✅ 顯示已選標籤
-            HStack {
-                ForEach(selectedTags, id: \.self) { tag in
-                    HStack(spacing: 4) {
-                        Text("#\(tag)")
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.gray.opacity(0.2))
-                            .cornerRadius(12)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
+            if isTagFieldFocused && !tagVM.tagInput.isEmpty {
+                tagSuggestions
+            }
+
+            if !selectedTags.isEmpty {
+                LazyVGrid(columns: tagColumns, alignment: .leading, spacing: 8) {
+                    ForEach(selectedTags, id: \.self) { tag in
                         Button {
                             tagVM.removeTag(tag)
                         } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(.gray)
+                            HStack(spacing: 5) {
+                                Text("#\(tag)")
+                                    .lineLimit(1)
+                                Image(systemName: "xmark")
+                                    .font(.caption2.weight(.bold))
+                            }
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color.primary.opacity(0.08))
+                            .clipShape(Capsule())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -77,5 +64,43 @@ struct TagView: View {
             tagVM.selectedTags = newValue
         }
     }
-}
 
+    private var tagSuggestions: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(tagVM.filteredTags, id: \.id) { tag in
+                suggestionButton(title: "#\(tag.name)") {
+                    tagVM.addTag(tag.name)
+                    isTagFieldFocused = false
+                }
+            }
+
+            if !tagVM.allTags.contains(where: { $0.name == tagVM.tagInput }) {
+                suggestionButton(title: "新增「#\(tagVM.tagInput)」") {
+                    addCurrentTag()
+                }
+            }
+        }
+        .padding(6)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func suggestionButton(title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func addCurrentTag() {
+        let tag = tagVM.tagInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tag.isEmpty else { return }
+        tagVM.addTag(tag)
+        isTagFieldFocused = false
+    }
+}

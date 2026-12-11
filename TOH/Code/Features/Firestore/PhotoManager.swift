@@ -8,7 +8,7 @@ struct Photo: Identifiable, Codable {
     let imagePath: String
     let description: String?
     let type: String
-    let title: String
+    let title: String?
     let location: String?
     
     /// 如果 visitedDate 沒有，就 fallback 用建立貼文時間 createdAt

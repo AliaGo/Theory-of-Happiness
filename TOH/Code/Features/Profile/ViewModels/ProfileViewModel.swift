@@ -38,8 +38,31 @@ final class ProfileViewModel: ObservableObject {
     func loadCurrentUser() async throws {
         let authDataResult = try AuthenticationManager.shared.getAuthenticatedUser()
         self.user = try await UserManager.shared.getUser(userId: authDataResult.uid)
+        if user?.ranking == nil {
+            do {
+                try await UserManager.shared.assignJoinNumberIfAvailable(userId: authDataResult.uid)
+                self.user = try await UserManager.shared.getUser(userId: authDataResult.uid)
+            } catch {
+                print("⚠️ join number pending: \(error)")
+            }
+        }
     }
     
+    func chooseSamuraiClan(_ clan: SamuraiClan) async throws {
+        _ = try AuthenticationManager.shared.getAuthenticatedUser()
+        try await RewardedAdManager.shared.perform(purpose: "clanChange", clanId: clan.id)
+        try await loadCurrentUser()
+        if let user {
+            do {
+                try await UserManager.shared.updateLeaderboardProfile(user: user)
+            } catch {
+                throw NSError(domain: "ClanLeaderboardSync", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: "主君已更換，但攻城榜同步失敗。請檢查網路後重新開啟攻城榜，無需再次觀看廣告。"
+                ])
+            }
+        }
+    }
+
     func togglePremiumStatus() {
         guard let user else { return }
         let currentValue = user.isPremium ?? false

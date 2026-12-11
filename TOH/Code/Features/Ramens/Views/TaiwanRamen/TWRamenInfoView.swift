@@ -77,11 +77,16 @@ struct TWRamenInfoView: View {
                 
                 Link("click to see in Google Map", destination: URL(string: ramen.locationLink)!)
                 
-                if let workingHours = ramen.workingHoursOldFormat {
-                    Text(workingHours)
-                        .font(.footnote)
-                        .foregroundStyle(Color.gray)
+                RamenDetailSection(title: "營業資訊", icon: "clock") {
+                    if let hours = ramenDetailText(ramen.workingHoursOldFormat) ?? ramenDetailText(ramen.workingHours) {
+                        RamenDetailTextRow(title: "營業日與時間", value: hours)
+                    } else {
+                        Text("尚無營業時間資料，請查看店家網站。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.vertical, 12)
                 
                 if let menu = ramen.foodRegular {
                     HStack(spacing: 3) {

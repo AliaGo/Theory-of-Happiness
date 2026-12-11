@@ -13,17 +13,20 @@ struct ListRamenOnHome: View {
     
     
     var body: some View {
-        let rows = [GridItem()]
         if isWhere{
-            LazyHGrid(rows: rows, spacing: 20) {
+            LazyHStack(alignment: .top, spacing: 16) {
                 ForEach(list) { item in
                     NavigationLink{
                         RamenInfoView(ramen: item)
                     } label: {
-                        RamenSingleView(ramen: item).padding(.bottom, 3)
+                        RamenSingleView(ramen: item)
                     }
+                    .buttonStyle(.plain)
                 }
-            }.padding(.leading, 30)
+            }
+            .padding(.horizontal, 30)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
         }
     }
 }
@@ -34,17 +37,20 @@ struct ListTWRamenOnHome: View {
     
     
     var body: some View {
-        let rows = [GridItem()]
         if isWhere{
-            LazyHGrid(rows: rows, spacing: 20) {
+            LazyHStack(alignment: .top, spacing: 16) {
                 ForEach(list) { item in
                     NavigationLink{
                         TWRamenInfoView(ramen: item)
                     } label: {
-                        TWRamenSingleView(ramen: item).padding(.bottom, 3)
+                        TWRamenSingleView(ramen: item)
                     }
+                    .buttonStyle(.plain)
                 }
-            }.padding(.leading, 30)
+            }
+            .padding(.horizontal, 30)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
         }
     }
 }

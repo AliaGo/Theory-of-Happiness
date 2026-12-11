@@ -17,7 +17,7 @@ struct CategoryItem: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            AsyncImage(url: URL(string: ramen.imageURL[0])) { image in
+            AsyncImage(url: ramen.coverPhotoURL) { image in
                 image
                     .resizable()
                     .renderingMode(.original)

@@ -1,0 +1,330 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 供攻城排行榜跨所有城堡讀取到訪紀錄
+    match /{path=**}/visitors/{userId} {
+      allow read: if true;
+    }
+    
+    match /users/{userId} {
+      function ownsProfile() { return request.auth != null && request.auth.uid == userId; }
+      function validFirstClan() {
+        let pair = request.resource.data.get('samurai_clan', '') + '|' + request.resource.data.get('kamon_name', '');
+        return pair in ["明智氏|kamon_akechi", "長宗我部氏|kamon_chosokabe", "伊達氏|kamon_Date", "毛利氏|kamon_mouli", "織田氏|kamon_oda", "真田氏|kamon_sanada", "武田氏|kamon_takedabishi", "德川氏|kamon_tokugawa", "豐臣氏|kamon_toyotomi", "上杉氏|kamon_uesuki"];
+      }
+      allow read, delete: if ownsProfile();
+      allow create: if ownsProfile() && !request.resource.data.keys().hasAny(['ranking']);
+      allow update: if ownsProfile()
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['samurai_clan', 'kamon_name'])
+          || (resource.data.get('samurai_clan', '') in ['', null] && validFirstClan()))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ranking'])
+          || (resource.data.get('ranking', null) == null
+            && request.resource.data.ranking is int
+            && getAfter(/databases/$(database)/documents/app_counters/warrior_join_order).data.lastUserId == userId
+            && getAfter(/databases/$(database)/documents/app_counters/warrior_join_order).data.lastNumber == request.resource.data.ranking
+            && request.resource.data.ranking == get(/databases/$(database)/documents/app_counters/warrior_join_order).data.lastNumber + 1));
+
+      match /collected_stamps/{castleId} {
+        allow read, write, update, create:
+          if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /castle_visits/{castleId} {
+        allow read, write, update, create, delete:
+          if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    match /app_counters/warrior_join_order {
+      allow read: if request.auth != null;
+      allow update: if request.auth != null
+        && resource.data.ready == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastNumber', 'lastUserId'])
+        && request.resource.data.lastNumber == resource.data.lastNumber + 1
+        && request.resource.data.lastUserId == request.auth.uid
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('ranking', null) == null
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.ranking == request.resource.data.lastNumber;
+      allow create, delete: if false;
+    }
+
+    match /users/{userId}/favorite_castles/{id} {
+      allow read, write, update, delete:
+        if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/favorite_ramens/{id} {
+      allow read, write, update, delete:
+        if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/favorite_tw_ramens/{id} {
+      allow read, write, update, delete:
+        if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/photos/{type}/items/{id} {
+      allow read, write, update, create, delete:
+        if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/notifications/{notificationId} {
+      allow read: if request.auth != null
+        && request.auth.uid == userId;
+
+      allow create: if request.auth != null
+        && request.resource.data.recipientId == userId
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.actorName is string
+        && request.resource.data.type in ["like", "comment", "stamp"]
+        && request.resource.data.isRead == false
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasAll([
+          "recipientId",
+          "actorId",
+          "actorName",
+          "type",
+          "isRead",
+          "createdAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "recipientId",
+          "actorId",
+          "actorName",
+          "type",
+          "postId",
+          "castleName",
+          "isRead",
+          "createdAt"
+        ])
+        && (
+          (
+            request.resource.data.type == "stamp"
+            && request.auth.uid == userId
+            && request.resource.data.castleName is string
+          )
+          ||
+          (
+            request.resource.data.type in ["like", "comment"]
+            && request.auth.uid != userId
+            && request.resource.data.postId is string
+            && get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.userId ==      userId
+          )
+        );
+
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.isRead is bool
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(["isRead"]);
+
+      allow delete: if request.auth != null
+        && request.auth.uid == userId;
+    }
+
+    match /posts/{postId}/comments/{commentId} {
+      allow read: if true;
+
+      allow create:
+        if request.auth != null;
+
+      allow update, delete:
+        if request.auth != null
+        && resource.data.userId == request.auth.uid;
+    }
+
+    match /entitlements/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /castle_news_issues/{issueId} {
+      // Premium is checked in the app. Published issues are readable by anyone.
+      allow get, list: if resource.data.status == 'published';
+    }
+
+    // App checks Premium before displaying continued castles. This is public data,
+    // not server-enforced purchase protection.
+    match /continued_castles/{castleId} {
+      allow read: if true;
+      allow write: if request.auth != null && isAdmin(request.auth.uid);
+    }
+
+    match /castles/{castleId} {
+      allow read: if true;
+
+      allow write, create, update, delete:
+        if request.auth != null && isAdmin(request.auth.uid);
+
+      match /visitors/{userId} {
+        allow read: if true;
+
+        allow create, update:
+          if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.userId == userId
+          && request.resource.data.keys().hasOnly([
+            "userId",
+            "createdAt"
+          ]);
+
+        allow delete:
+          if request.auth != null
+          && request.auth.uid == userId;
+      }
+
+      match /ratings/{userId} {
+        allow read: if true;
+
+        allow create, update:
+          if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.userId == userId
+          && request.resource.data.recommendationRating >= 1
+          && request.resource.data.recommendationRating <= 5
+          && request.resource.data.difficultyRating >= 1
+          && request.resource.data.difficultyRating <= 5
+          && request.resource.data.keys().hasOnly([
+            "userId",
+            "recommendationRating",
+            "difficultyRating",
+            "updatedAt"
+          ]);
+
+        allow delete:
+          if request.auth != null
+          && request.auth.uid == userId;
+      }
+    }
+
+    match /leaderboard_profiles/{userId} {
+      allow read: if true;
+
+      allow create, update:
+        if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          "nickname",
+          "photoUrl",
+          "kamonName",
+          "samuraiClan",
+          "updatedAt"
+        ])
+        && request.resource.data.get('samuraiClan', '') == get(/databases/$(database)/documents/users/$(userId)).data.get('samurai_clan', '')
+        && request.resource.data.get('kamonName', '') == get(/databases/$(database)/documents/users/$(userId)).data.get('kamon_name', '');
+
+      allow delete:
+        if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /castle_stats/{castleId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /ramens/{ramenId} {
+      allow read: if true;
+
+      allow write, create, update, delete:
+        if request.auth != null && isAdmin(request.auth.uid);
+    }
+
+    match /ramens_v2/{ramenId} {
+      allow read: if true;
+      
+      allow write, create, update, delete:
+        if request.auth != null && isAdmin(request.auth.uid);
+    }
+
+    match /taiwanRamens/{ramenId} {
+      allow read: if true;
+
+      allow write, create, update, delete:
+        if request.auth != null && isAdmin(request.auth.uid);
+    }
+
+    match /posts/{postId} {
+      allow read, write, create, update: if true;
+      allow delete: if request.auth != null;
+    }
+    
+    match /reports/{reportId} {
+      allow create: if request.auth != null
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.type == "comment"
+        && request.resource.data.status == "pending"
+        && request.resource.data.keys().hasOnly([
+          "type",
+          "postId",
+          "commentId",
+          "reportedUserId",
+          "reporterId",
+          "commentText",
+          "createdAt",
+          "status"
+        ]);
+
+      // 管理員可在 Firebase Console 檢視與處理檢舉。
+      allow read, update, delete:
+        if request.auth != null && isAdmin(request.auth.uid);
+    }
+
+    match /tags/{tagId} {
+      allow read: if true;
+      allow write, create, update, delete:
+        if request.auth != null;
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+
+      allow write, create, update, delete:
+        if request.auth != null && isAdmin(request.auth.uid);
+    }
+
+    // Point shop: ownership is private; purchases must deduct the catalog price atomically.
+    match /users/{userId}/owned_cosmetics/{productId} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+      function validPurchase() {
+        let product = get(/databases/$(database)/documents/products/$(productId)).data;
+        let before = get(/databases/$(database)/documents/users/$(userId)).data;
+        let after = getAfter(/databases/$(database)/documents/users/$(userId)).data;
+        let owned = request.resource.data;
+        return product.cost is int && product.cost >= 0
+          && product.get('isAvailable', true) == true
+          && product.type in ['title', 'kamonFrame', 'journalCover', 'mapPin']
+          && owned.keys().hasAll(['productId', 'type', 'assetName', 'purchasedAt', 'isEquipped'])
+          && owned.keys().hasOnly(['productId', 'type', 'assetName', 'purchasedAt', 'isEquipped'])
+          && owned.productId == productId
+          && owned.type == product.type
+          && owned.assetName == product.get('assetName', '')
+          && owned.purchasedAt == request.time
+          && owned.isEquipped == false
+          && before.points is int && after.points is int
+          && before.points >= product.cost
+          && after.points == before.points - product.cost;
+      }
+      allow read: if isOwner();
+      allow create: if isOwner() && validPurchase();
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isEquipped'])
+        && request.resource.data.isEquipped is bool;
+      allow delete: if false;
+    }
+
+
+    match /cards/{castleId} {
+      allow read: if true;
+
+      allow write, create, update, delete:
+        if request.auth != null && isAdmin(request.auth.uid);
+    }
+
+    function isAdmin(userId) {
+      let adminIds = ["AX6fTlZT1OayI72HzkGfmcpeCR53"];
+      return userId in adminIds;
+    }
+  }
+}

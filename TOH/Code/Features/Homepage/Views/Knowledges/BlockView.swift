@@ -13,6 +13,9 @@ struct BlockView: View {
     var blockImg: String
     var backgroundColor: Color
     var frontColor: Color
+    var eyebrow: String? = nil
+    var symbolName: String? = nil
+    var detail: String? = nil
     
     var gradient: LinearGradient {
         .linearGradient(
@@ -28,28 +31,54 @@ struct BlockView: View {
             Image(blockImg)
                 .resizable()
                 .scaledToFill()
-                .opacity(0.5)
+                .overlay(Color.black.opacity(0.16))
             
             gradient
-            Text(blockName)
-                .font(.system(size: 20, design: .rounded))
-                .fontWeight(.bold)
-                .padding(.bottom, -5)
-                .frame(alignment: .leading)
-                .shadow(color: Color.white.opacity(0.5), radius: 7, x: 0, y: 2)
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 6) {
+                    if let symbolName {
+                        Image(systemName: symbolName)
+                    }
+                    if let eyebrow {
+                        Text(eyebrow)
+                    }
+                }
+                .font(.caption2.weight(.bold))
+                .tracking(0.7)
+                .opacity(0.9)
+
+                Spacer(minLength: 0)
+
+                Text(blockName)
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+
+                if let detail {
+                    HStack(spacing: 5) {
+                        Text(detail).lineLimit(1)
+                        Image(systemName: "arrow.right")
+                    }
+                    .font(.caption.weight(.medium))
+                    .opacity(0.84)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(16)
         }
-        .frame(width: 210, height: 140)
+        .frame(width: 236, height: 158)
         .padding(.bottom, 3)
         .foregroundStyle(frontColor)
         .background(backgroundColor)
         .clipShape(RoundedRectangle(cornerRadius: 15))
-        .shadow(color: Color.black.opacity(0.2), radius: 7, x: 0, y: 2)
+        .shadow(color: Color.black.opacity(0.20), radius: 9, x: 0, y: 4)
         
     }
     
 }
 
 #Preview("RamenBlockView") {
-    BlockView(blockName: "日本城用語辭典", blockImg: "城堡辭典", backgroundColor: .white, frontColor: .black)
+    BlockView(blockName: "日本城用語辭典", blockImg: "城堡辭典", backgroundColor: .white, frontColor: .white, eyebrow: "CASTLE GLOSSARY", symbolName: "character.book.closed.fill", detail: "從基本名詞開始認識")
 }
 

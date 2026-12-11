@@ -11,6 +11,7 @@ struct CastleCellViewBuilder: View {
     
     let castleId: String
     @State private var castle: Castle? = nil
+    @ObservedObject private var premiumAccess = CastlePremiumAccess.shared
     
     var body: some View {
         ZStack{
@@ -18,7 +19,7 @@ struct CastleCellViewBuilder: View {
                 FavoriteCastleBlockView(castle: castle)
             }
         }
-        .task {
+        .task(id: premiumAccess.isPremium) {
             self.castle = try? await CastleManager.shared.getCastle(castleId: castleId)
         }
     }

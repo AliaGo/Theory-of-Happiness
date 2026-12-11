@@ -24,6 +24,37 @@ struct ProfileHeaderView: View {
                     .font(.title2)
                     .bold()
 
+                if let ranking = user?.ranking, ranking > 0 {
+                    Label("你是第 \(ranking) 位加入的武士", systemImage: "seal.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color("MyGreen1"))
+                }
+
+                if let clan = user?.samuraiClan, !clan.isEmpty {
+                    HStack(spacing: 6) {
+                        if let kamon = user?.kamonName, !kamon.isEmpty {
+                            Image(kamon)
+                                .resizable()
+                                .renderingMode(.template)
+                                .scaledToFit()
+                                .frame(width: 22, height: 22)
+                                .accessibilityHidden(true)
+                        }
+                        Text(clan)
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .foregroundStyle(Color("MyGreen1"))
+                }
+
+                if let title = ShopCatalog.item(id: user?.equippedTitle)?.name {
+                    Label(title, systemImage: "medal.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(.black.opacity(0.08), in: Capsule())
+                }
+
                 // Start Date
                 if let date = user?.dateCreated {
                     HStack(spacing: 6) {
@@ -72,36 +103,40 @@ struct ProfileHeaderView: View {
     // MARK: - Profile Image (顯示用)
     @ViewBuilder
     private var profileImage: some View {
-        if
-            let urlString = user?.profileImagePathUrl,
-            let url = URL(string: urlString)
-        {
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                ProgressView()
-            }
-            .frame(width: 88, height: 88)
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20)
-                    .stroke(Color.white, lineWidth: 3)
-            )
-            .shadow(radius: 6)
-
-        } else {
-            Image(systemName: "person.fill")
-                .font(.system(size: 36))
-                .foregroundColor(.gray)
+        ZStack {
+            if
+                let urlString = user?.profileImagePathUrl,
+                let url = URL(string: urlString)
+            {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    ProgressView()
+                }
                 .frame(width: 88, height: 88)
-                .background(Color(.systemGray5))
                 .clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white, lineWidth: 3)
-                )
-                .shadow(radius: 6)
+            } else {
+                Image(systemName: "person.fill")
+                    .font(.system(size: 36))
+                    .foregroundColor(.gray)
+                    .frame(width: 88, height: 88)
+                    .background(Color(.systemGray5))
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+            }
+
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(Color.white, lineWidth: 3)
+
+            if let frameAssetName = ShopCatalog.item(id: user?.equippedKamonFrame)?.assetName {
+                Image(frameAssetName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 108, height: 108)
+                    .allowsHitTesting(false)
+            }
         }
+        .frame(width: 108, height: 108)
+        .shadow(radius: 6)
     }
 
     private func formatted(_ date: Date) -> String {
